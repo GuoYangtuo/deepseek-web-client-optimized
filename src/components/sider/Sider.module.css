@@ -51,6 +51,16 @@
   flex-shrink: 0;
 }
 
+.top button {
+  width: 38px;
+  height: 38px;
+}
+
+.top button svg {
+  width: 18px;
+  height: 18px;
+}
+
 .topEnd {
   margin-left: auto;
 }
@@ -113,8 +123,23 @@
 .mobile {
   width: 300px;
   max-width: calc(100vw - 48px);
+  /* 抽屉是绝对定位元素，父级 padding 不会生效，这里自己让出状态栏与手势条 */
+  padding-top: calc(6px + var(--safe-area-inset-top, 0px));
+  padding-bottom: calc(6px + var(--safe-area-inset-bottom, 0px));
 
   .top {
     gap: 4px;
+    height: 54px;
+    padding-top: 8px;
+  }
+
+  .top button {
+    width: 42px;
+    height: 42px;
+  }
+
+  .top button svg {
+    width: 20px;
+    height: 20px;
   }
 }

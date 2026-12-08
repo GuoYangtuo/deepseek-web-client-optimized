@@ -11,6 +11,7 @@ export const MobileHeader = ({ title }: { title?: string }) => {
   return (
     <div className={styles.header}>
       <IconButton
+        className={styles.icon}
         size="xl"
         tone="primary"
         icon={<IconMenuOutline20 />}
@@ -21,6 +22,7 @@ export const MobileHeader = ({ title }: { title?: string }) => {
         <>
           <div className={styles.title}>{title}</div>
           <IconButton
+            className={styles.icon}
             size="xl"
             tone="primary"
             icon={<IconNewChatOutline20 />}
