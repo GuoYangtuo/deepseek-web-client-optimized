@@ -1,7 +1,7 @@
 {
-  "name": "chat-demo",
+  "name": "deepseek-web-client-optimized",
   "version": "0.1.4",
-  "description": "基于 DeepSeek API 的静态聊天示例。",
+  "description": "基于 DeepSeek 官方 chat-demo 优化，可自部署后端来存储聊天数据。",
   "license": "MIT",
   "private": true,
   "type": "module",

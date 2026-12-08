@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useTranslate } from '../i18n/index.js'
 import { useSettings } from '../services/settings.js'
+import { APP_TITLE } from './appTitle.js'
 import { useIsMobile, useMobileViewport, usePreventPageScroll } from './viewport.js'
 import {
   bindChatPersistence,
@@ -59,6 +60,11 @@ export const App = () => {
     state.activeId === null ? false : Object.hasOwn(state.streaming, state.activeId)
   )
   const activeId = useChatStore((state) => state.activeId)
+  const activeTitle = useChatStore((state) =>
+    state.activeId === null
+      ? ''
+      : (state.sessions.find((item) => item.id === state.activeId)?.title ?? '')
+  )
   const searchOpen = useSearchDialog((state) => state.open)
   const searchShortcut = useSettings((state) => state.searchShortcut)
 
@@ -67,6 +73,11 @@ export const App = () => {
   useEffect(() => {
     document.documentElement.lang = locale
   }, [locale])
+
+  // 标签页标题跟随当前对话；新对话或标题为空时显示项目名
+  useEffect(() => {
+    document.title = activeTitle.trim() || APP_TITLE
+  }, [activeTitle])
 
   // 文件数、存储空间达到上限时，附件上只显示「上传失败」，原因用 toast 说明
   useEffect(() => onUploadNotice(showToast), [])

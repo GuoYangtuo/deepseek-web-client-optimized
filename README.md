@@ -1,33 +1,25 @@
-# chat-demo
+# DeepSeek Web Client (Optimized)
 
 English | [简体中文](README.zh-CN.md)
 
-A static chat demo powered by the DeepSeek API. No application backend is required: the browser connects directly to the configured API service.
+An optimized, self-hostable version of DeepSeek's open-source [chat-demo](https://github.com/deepseek-ai/chat-demo). It keeps the original static, browser-only experience and adds an optional multi-user backend with online mode, switchable data sources, folder-aware history import/export, persisted drafts, and a configurable model.
 
-You can [try the app online](https://deepseek-ai.github.io/chat-demo/) or download the archive from [Releases](https://github.com/deepseek-ai/deepseek-chat-demo/releases), extract it, and double-click `index.html` to use it locally without installation or a build. Enter your API key in Settings before your first chat.
+- **Live site**: <https://guoyangtuo.github.io/deepseek-web-client-optimized/> (built and deployed from `main` by [GitHub Actions](.github/workflows/pages.yml))
+- **Backend (optional)**: [`server/`](server/README.md) — without it the app is still a pure static site
+- **Upstream**: [deepseek-ai/chat-demo](https://github.com/deepseek-ai/chat-demo) (MIT). This repository is a modified derivative and is not affiliated with DeepSeek.
 
-An optional backend lives in [`server/`](server/README.md): sign in and switch to online mode to store each account's data on the server. Without it, the app stays fully static and offline.
+## What this version adds
 
-## Getting started
-
-Install Node.js 22.12+ and pnpm, then run:
-
-```sh
-git clone https://github.com/deepseek-ai/chat-demo.git
-cd chat-demo
-pnpm install
-pnpm dev
-```
-
-Open http://localhost:8090.
-
-To build the static site:
-
-```sh
-pnpm build
-```
-
-The output is written to `dist/`. Deploy it to a static web server or open `dist/index.html` directly. Opening the file directly requires browser support for storage on `file://` pages and an API service that permits their cross-origin requests.
+- **Online mode with accounts**: username/password sign-up and sign-in against the bundled backend; every account's data is isolated.
+  - All writes (conversations, folders, original attachments) are sent to the backend and only then reflected in the local cache; failed writes show a banner at the top and can be retried.
+  - Reads prefer the backend and fall back to the local cache when it is unreachable, so history stays readable offline.
+  - An expired token (HTTP 401) removes that account from this browser and switches back to the local cache.
+- **Data source list**: Settings → Data manages "Local cache" plus every signed-in account in one list. Click an item to switch; the icon buttons on each row export, import, and clear that data source.
+- **Account management**: the three dots at the end of an account row offer "Sign out" (remove it from this browser, server data kept) and "Delete account" (delete the account and all its server data after confirmation).
+- **Registration migration and online import**: registering a new account automatically uploads any local offline data to it; history import is also supported in online mode and replaces the whole account's data.
+- **Persisted drafts**: the input box draft (text + original attachments) is stored per data source in the browser's IndexedDB and survives reloads and data source switches.
+- **Configurable model**: choose DeepSeek Flash (default) or DeepSeek V4 Pro in Settings; new chats, regenerated and edited answers use the selected model, while "Continue" keeps the model recorded on the original reply.
+- **Interface details**: theme cards stay on one row on narrow screens, menus render above dialogs, the input has bottom spacing, the new-chat input is vertically centered, and the browser tab title follows the current conversation title.
 
 ## Features
 
@@ -38,35 +30,74 @@ The output is written to `dist/`. Deploy it to a static web server or open `dist
 - Upload, paste, or drag and drop attachments; use voice input and read replies aloud. Voice input toggles with Alt/⌥+M by default (configurable in Settings), and a live audio spectrum appears in the first row of the input area while recording on mobile.
 - Markdown, syntax highlighting, KaTeX math, and Mermaid diagrams.
 - Simplified Chinese and English, light and dark themes, mobile layouts, location settings, and chat history import and export.
-- Offline and online modes: IndexedDB by default; after signing in to the backend, data is stored on the server while a local cache keeps history readable when the server is unreachable.
+- Offline and online modes, described below.
+- The browser tab shows the conversation title when the current chat has one, and the project name otherwise.
 
-## Data and storage
+## Getting started
 
-Your API key and settings are stored in the browser's localStorage. Conversations and original attachments are stored in IndexedDB. Local data is isolated by browser profile and site origin. Sending messages, uploading attachments, and using speech features sends the relevant content to the configured API service.
+### Frontend
 
-History import and export in Settings use ZIP archives and apply to one data source in the "Data storage" list. After confirmation and successful validation, importing replaces all conversations, folders, and attachments of that data source. Exports include conversations, the folder tree (with order and expanded state), and locally available original images, but exclude API keys, settings, and original non-image attachments. See the [history import/export documentation (Chinese)](src/services/chat/history/README.md) for the archive format and preservation details.
+Requires Node.js 22.12+ and pnpm:
 
-Settings → Data lists the local cache and the accounts you added under "Data storage". Click an item to switch the current data source; the icon buttons on each row export, import, and clear that item. Clearing deletes all conversations, original attachments, and unsent drafts of that data source after confirmation, stops ongoing replies, and returns to a new chat. Your API key and settings are preserved; files already uploaded to the API service are not deleted. Drafts in the input box are saved per data source on this device, so they survive reloads and switching data sources. Drafts in the input box are saved per data source on this device, so they survive reloads and switching data sources.
+```sh
+git clone https://github.com/GuoYangtuo/deepseek-web-client-optimized.git
+cd deepseek-web-client-optimized
+pnpm install
+pnpm dev
+```
 
-## Online mode
+Open <http://localhost:8090>. Enter your API key in Settings before your first chat; it is stored in this browser only and is sent to the DeepSeek API directly.
 
-In Settings → Data, click "Add account" in the data source list, fill in the backend URL, and sign in or sign up to switch to online mode:
+To build the static site:
 
-- Every write (conversations, folders, original attachments) is sent to the backend and only then reflected in the local cache. Failed writes show the banner at the top and can be retried.
-- Reads prefer the backend and fall back to the local cache when it cannot be reached, so history stays readable offline.
-- Accounts stay in the "Data storage" list; click "Local cache" to go back to local data. The two data sources never overwrite each other.
-- The three dots at the end of an account row offer "Sign out" (removes the account from the list, server data is kept) and "Delete account" (also deletes the account and all its server data, after confirmation).
-- Registering a new account automatically uploads any local offline data to that account.
-- History import is supported in online mode and replaces all conversations, folders, and attachments stored on the server for that account. Export still works.
+```sh
+pnpm build
+```
 
-The backend lives in [`server/`](server/README.md) and uses only Node.js built-in modules (Node.js 22.13+ required):
+The output goes to `dist/`. Deploy it to any static host, or open `dist/index.html` directly — that requires browser support for IndexedDB/localStorage on `file://` pages and an API service that allows their cross-origin requests.
+
+### Backend (online mode)
+
+Requires Node.js 22.13+; no third-party dependencies:
 
 ```sh
 cd server
 npm start
 ```
 
-It listens on `http://localhost:8787` by default and also serves `dist/` when it exists. Chat and attachment parsing still call the DeepSeek API directly from the browser with the user's own API key; the backend only stores accounts and data.
+It listens on `http://0.0.0.0:8787` by default and serves `dist/` when it exists, so <http://localhost:8787> works after a build. See [`server/README.md`](server/README.md) for the data directory layout, the full environment variable list (`DATA_DIR`, `PUBLIC_DIR`, `TOKEN_TTL_DAYS`, `CORS_ORIGIN`, `MAX_JSON_MB`, `MAX_FILE_MB`) and the HTTP API.
+
+In the app, open Settings → Data, click "Add account" in the data source list, enter the backend URL, and sign in or sign up to switch to online mode.
+
+## Data and storage
+
+| Data | Local cache (default) | Online account |
+| --- | --- | --- |
+| Conversations, folder structure | Browser IndexedDB | Backend SQLite (`data/chat.db`) |
+| Original chat attachments | Browser IndexedDB | Backend `data/files/<userId>/` |
+| Input drafts (text + original attachments) | Browser IndexedDB, per data source | Same — local only, never uploaded |
+| API key and UI settings | localStorage | Same — local only |
+
+- Local data is isolated by browser profile and site origin. Clearing browser data removes the local cache and drafts.
+- The API key is only used by the browser. Chat requests and attachment parsing go straight from the browser to the DeepSeek API; the backend only stores accounts and data and never sees the API key.
+- Backend passwords are salted and hashed with scrypt; login tokens are random and expire after 30 days by default. Deleting an account removes all of its server data irreversibly.
+
+### Import, export, and clearing
+
+- These actions apply to one item of the "Data storage" list.
+- Importing a ZIP (compatible with DeepSeek's exported history) validates the file first and then replaces **all** conversations, folders, and attachments of that data source. In online mode the client uploads sessions and attachments in batches to a server-side staging area and commits them in one transaction.
+- Exports contain conversations, the folder tree (with order and expanded state), and locally available original images; they exclude API keys, settings, and original non-image attachments.
+- Clearing deletes the data source's conversations, original attachments, and unsent drafts after confirmation, stops ongoing replies, and returns to a new chat.
+- Archive format and preservation details: [history import/export documentation (Chinese)](src/services/chat/history/README.md).
+
+### Drafts
+
+Drafts are stored per data source in the browser's IndexedDB: text and attachment metadata in `drafts`, attachment originals in `draftFiles` (written once). They survive reloads and data source switches, and are cleared when the message is sent, the session is deleted, the history of that data source is replaced or cleared, or the owning account is deleted.
+
+## Settings
+
+- **General**: theme, interface language, model, keyboard shortcuts, read-aloud voice, location.
+- **Data**: API key, the data source list (local cache and accounts), "Add account", and the per-row export/import/clear actions.
 
 ## Development
 
@@ -78,25 +109,32 @@ It listens on `http://localhost:8787` by default and also serves `dist/` when it
 | `pnpm lint`   | Lint with oxlint             |
 | `pnpm format` | Format with oxfmt            |
 
-[rspack.config.ts](rspack.config.ts) uses `https://api.deepseek.com` by default. Use `createConfig({ apiOrigin, devServer })` to customize the API origin and development server proxy.
-
-Chat uses `deepseek-flash` by default through Anthropic-compatible Messages / Files APIs. Speech features use ASR / TTS endpoints. Requests include extensions for search, link reading, titles, and `latest_reminder`, so the configured service must support the corresponding capabilities. Supported attachment formats are determined by server-side validation.
-
 ```text
 src/
-  app/                 Application layout, themes, and global styles
+  app/                 Application layout, themes, tab title, and global styles
   components/          Chat, settings, Markdown, and other UI components
   i18n/                English and Chinese translations
   services/
     api/               API requests, SSE, and protocol types
-    chat/              Conversations, message branches, storage, and history import/export
+    chat/              Conversations, message branches, storage adapter, drafts, history import/export
     markdown/          Markdown parsing, syntax highlighting, and diagrams
-    online/            Online mode: account, backend API, and local cache
+    online/            Online mode: accounts, backend API, local cache, import and migration
     speech/            Audio recording and read-aloud playback
   utils/               Shared utilities
 server/                Online mode backend (Node.js, no third-party dependencies)
 ```
 
-## License
+[rspack.config.ts](rspack.config.ts) uses `https://api.deepseek.com` by default. Use `createConfig({ apiOrigin, devServer })` to customize the API origin and development server proxy.
 
-[MIT](LICENSE). The build copies the license to `dist/LICENSE`; include it when distributing the app. Third-party dependencies are subject to their own licenses.
+Chat uses the Anthropic-compatible Messages / Files APIs with `deepseek-flash` by default (selectable in Settings) and the selected model is recorded per reply. Speech features use ASR / TTS endpoints. Requests include extensions for search, link reading, titles, and `latest_reminder`, so the configured service must support the corresponding capabilities. Supported attachment formats are determined by server-side validation.
+
+## Known limitations
+
+- When the frontend is served over HTTPS (for example GitHub Pages), the backend must also be reachable over HTTPS; browsers block mixed-content requests to `http://`. Terminate TLS in a reverse proxy (Caddy, Nginx, …) and keep the Node process on localhost or a private network.
+- The backend ships no TLS, rate limiting, or password recovery and is meant for personal/small-team deployments. Put it behind a reverse proxy and access control, and back up `DATA_DIR` regularly.
+- Exported archives only include original images; other attachment originals are represented by name and metadata only.
+- Message attachments are uploaded by the browser directly to the DeepSeek Files API and are subject to its quotas and format validation.
+
+## License and attribution
+
+[MIT](LICENSE); the copyright notice belongs to DeepSeek. This repository is a derivative work based on [deepseek-ai/chat-demo](https://github.com/deepseek-ai/chat-demo) and is not affiliated with DeepSeek. The build copies the license to `dist/LICENSE`; include it when distributing the app. Third-party dependencies are subject to their own licenses.

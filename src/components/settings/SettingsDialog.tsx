@@ -8,11 +8,13 @@ import {
   IconSettingsOutline16,
 } from '../base/icons.js'
 import { useIsMobile } from '../../app/viewport.js'
+import type { ChatModel } from '../../services/api/types.js'
 import { regionCodes, getRegionName, provinces } from '../../services/location.js'
 import {
   isChineseBrowser,
   setLocale,
   setLocation,
+  setModel,
   setSearchShortcut,
   setThemePreference,
   setTtsVoice,
@@ -90,6 +92,7 @@ const SettingsContent = () => {
             <>
               <ThemeSetting />
               <LocaleSetting />
+              <ModelSetting />
               <ShortcutSettings />
               <TtsVoiceSetting />
               <LocationSetting />
@@ -187,6 +190,33 @@ const LocaleSetting = () => {
             { value: 'en-US', label: t('settingsLocaleEnUS'), lang: 'en' },
           ]}
           onChange={setLocale}
+        />
+      }
+    />
+  )
+}
+
+const modelOptions: { value: ChatModel; label: TranslationKey }[] = [
+  { value: 'deepseek-flash', label: 'settingsModelFlash' },
+  { value: 'deepseek-v4-pro', label: 'settingsModelV4Pro' },
+]
+
+/** 模型：新对话与重新生成用它，「继续生成」沿用原回答记录下的模型。 */
+const ModelSetting = () => {
+  const t = useTranslate()
+  const model = useSettings((state) => state.model)
+  const label = t('settingsModel')
+  return (
+    <SettingCell
+      label={label}
+      description={t('settingsModelDescription')}
+      status={null}
+      action={
+        <Select
+          ariaLabel={label}
+          value={model}
+          options={modelOptions.map((option) => ({ value: option.value, label: t(option.label) }))}
+          onChange={setModel}
         />
       }
     />

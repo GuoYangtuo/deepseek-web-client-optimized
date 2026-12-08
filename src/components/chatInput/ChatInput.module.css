@@ -1,6 +1,6 @@
 .wrapper {
   --line-height: 24px;
-  --input-padding-top: 14px;
+  --input-padding-top: 16px;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
