@@ -56,6 +56,7 @@ declare const styles: {
   readonly "dataRowActions": string;
   readonly "dataRowStatus": string;
   readonly "dataAdd": string;
+  readonly "repoLink": string;
 };
 export = styles;
 

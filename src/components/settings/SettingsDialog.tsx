@@ -4,10 +4,12 @@ import {
   IconDarkOutline16,
   IconDataOutline16,
   IconFollowsystemOutline16,
+  IconGithubFill16,
   IconLightOutline16,
   IconSettingsOutline16,
 } from '../base/icons.js'
 import { useIsMobile } from '../../app/viewport.js'
+import { REPO_URL } from '../../app/links.js'
 import type { ChatModel } from '../../services/api/types.js'
 import { regionCodes, getRegionName, provinces } from '../../services/location.js'
 import {
@@ -96,6 +98,7 @@ const SettingsContent = () => {
               <ShortcutSettings />
               <TtsVoiceSetting />
               <LocationSetting />
+              <GithubSetting />
             </>
           ) : (
             <>
@@ -191,6 +194,24 @@ const LocaleSetting = () => {
           ]}
           onChange={setLocale}
         />
+      }
+    />
+  )
+}
+
+/** 仓库地址直接展示在通用设置里，方便查看与分享 */
+const GithubSetting = () => {
+  const t = useTranslate()
+  return (
+    <SettingCell
+      label={t('githubRepo')}
+      description={REPO_URL}
+      status={null}
+      action={
+        <a className={styles.repoLink} href={REPO_URL} target="_blank" rel="noreferrer noopener">
+          <IconGithubFill16 />
+          {t('githubRepoOpen')}
+        </a>
       }
     />
   )

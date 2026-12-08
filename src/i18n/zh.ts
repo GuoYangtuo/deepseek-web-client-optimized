@@ -24,6 +24,7 @@ export const zh = {
   sessionMoveFailed: '移动对话失败，请重试',
   more: '更多',
   githubRepo: 'GitHub 仓库',
+  githubRepoOpen: '打开',
   close: '关闭',
   defaultFolderName: '默认文件夹',
   newFolder: '新建文件夹',

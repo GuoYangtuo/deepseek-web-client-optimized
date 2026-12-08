@@ -3,7 +3,6 @@ import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } fro
 import { useTranslate } from '../../i18n/index.js'
 import {
   IconFolderAddOutline16,
-  IconGithubFill16,
   IconPanelLeftOutline16,
   IconSearchOutline16,
   IconSettingsOutline16,
@@ -27,10 +26,8 @@ import {
 import { createDefaultFolder, type ChatFolder } from '../../services/chat/folderTypes.js'
 import { newChat, removeSession, useChatStore } from '../../services/chat/store.js'
 import type { SessionSummary } from '../../services/chat/types.js'
-import { REPO_URL } from '../../app/links.js'
 import { Button } from '../base/Button.js'
 import { IconButton } from '../base/IconButton.js'
-import { Tooltip } from '../base/Tooltip.js'
 import { Modal } from '../base/Modal.js'
 import { showToast } from '../base/toastState.js'
 import { openSettings } from '../settings/settingsDialogState.js'
@@ -204,19 +201,6 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
             />
           ))}
         </div>
-      </div>
-      <div className={styles.footer}>
-        <Tooltip content={t('githubRepo')} placement="top">
-          <a
-            className={styles.footerLink}
-            href={REPO_URL}
-            target="_blank"
-            rel="noreferrer noopener"
-            aria-label={t('githubRepo')}
-          >
-            <IconGithubFill16 />
-          </a>
-        </Tooltip>
       </div>
       {mobile ? null : (
         <div

@@ -28,6 +28,7 @@ export const en = {
   sessionMoveFailed: 'Unable to move this chat. Please try again.',
   more: 'More',
   githubRepo: 'GitHub repository',
+  githubRepoOpen: 'Open',
   close: 'Close',
   defaultFolderName: 'Default folder',
   newFolder: 'New folder',
