@@ -69,6 +69,24 @@ npm start
 
 在应用里打开「设置 → 数据管理」，在数据源列表点击「添加账号」，填写后端地址后登录或注册即可切换到在线模式。
 
+### Android（Capacitor）
+
+Android 工程由 [Capacitor](https://capacitorjs.com/) 生成，位于 `android/`，加载 `dist/` 里的前端产物。
+
+需要 JDK 21 与 Android SDK（platform 37、build-tools 36），并通过 `ANDROID_HOME` 或 `android/local.properties` 指定 SDK 路径。
+
+| 命令 | 用途 |
+| --- | --- |
+| `pnpm android:sync` | 构建前端并同步到 Android 工程 |
+| `pnpm android:apk` | 构建调试 APK，产物在 `android/app/build/outputs/apk/debug/app-debug.apk` |
+| `pnpm android:open` | 用 Android Studio 打开 `android/` |
+
+安装到已连接的设备：`adb install -r android/app/build/outputs/apk/debug/app-debug.apk`。
+
+应用 ID、应用名、允许明文 HTTP 与安全区处理都在 [`capacitor.config.ts`](capacitor.config.ts) 里，修改后执行 `pnpm android:sync`。Android 返回键会先关闭菜单、弹窗、搜索与侧边抽屉，没有浮层时把应用退到后台；状态栏与手势条图标颜色跟随应用主题。
+
+在手机上使用在线模式时，请填写后端在局域网里的地址（例如 `http://192.168.1.10:8787`），`localhost` 指向手机自身。
+
 ## 数据与存储
 
 | 数据 | 本地缓存（默认） | 在线账号 |
@@ -121,6 +139,7 @@ src/
     online/            在线模式：账号、后端接口、本地缓存、导入与迁移
     speech/            录音与朗读
   utils/               通用工具
+android/               Capacitor 生成的 Android 工程
 server/                在线模式后端（Node.js，无第三方依赖）
 ```
 

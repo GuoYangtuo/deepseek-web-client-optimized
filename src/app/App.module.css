@@ -2,7 +2,11 @@
   position: absolute;
   inset: 0;
   display: flex;
+  box-sizing: border-box;
   overflow: hidden;
+  /* Capacitor 原生容器注入安全区尺寸，给状态栏、刘海和手势条留出空间 */
+  padding: var(--safe-area-inset-top, 0px) var(--safe-area-inset-right, 0px)
+    var(--safe-area-inset-bottom, 0px) var(--safe-area-inset-left, 0px);
   background-color: var(--dsw-alias-bg-base);
 }
 

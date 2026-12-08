@@ -7,7 +7,13 @@ import { IconButton } from './IconButton.js'
 import styles from './Modal.module.css'
 
 /** 当前打开的弹窗，后打开的在末尾；叠放时 Esc 只关闭最上层 */
-const openModals: object[] = []
+const openModals: { close: () => void }[] = []
+
+/** 关闭最上层弹窗，供原生返回键等外部逻辑调用 */
+export const closeTopModal = () => openModals.at(-1)?.close()
+
+/** 是否有打开的弹窗，供原生返回键等外部逻辑判断 */
+export const hasOpenModal = () => openModals.length > 0
 
 /** 遮罩 + 居中卡片，Esc / 点遮罩关闭 */
 export const Modal = ({
@@ -34,11 +40,11 @@ export const Modal = ({
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
   useEffect(() => {
-    const token = {}
+    const token = { close: () => onCloseRef.current() }
     openModals.push(token)
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && openModals.at(-1) === token) {
-        onCloseRef.current()
+        token.close()
       }
     }
     document.addEventListener('keydown', onKeyDown)
