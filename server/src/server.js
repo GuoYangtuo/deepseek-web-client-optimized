@@ -3,13 +3,16 @@ import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 import http from 'node:http'
 import path from 'node:path'
-import { createToken, hashPassword, verifyPassword } from './auth.js'
+import { createToken, hashPassword, hashToken, verifyPassword } from './auth.js'
 import { config, filesDir } from './config.js'
 import * as store from './db.js'
 import { searchSessions } from './search.js'
 
 const ID_PATTERN = /^[A-Za-z0-9_.-]{1,120}$/
 const USERNAME_PATTERN = /^[A-Za-z0-9_.-]{3,32}$/
+
+// 用户名不存在时也跑一次同等耗时的 scrypt，避免通过响应时间判断账号是否存在
+const dummyPasswordHash = await hashPassword(createToken())
 
 class HttpError extends Error {
   constructor(status, message, code = 'error') {
@@ -19,10 +22,69 @@ class HttpError extends Error {
   }
 }
 
-const setCors = (res) => {
-  res.setHeader('Access-Control-Allow-Origin', config.corsOrigin)
+const corsOrigins = config.corsOrigin
+  .split(',')
+  .map((item) => item.trim())
+  .filter(Boolean)
+const corsWildcard = corsOrigins.includes('*')
+
+const setCors = (req, res) => {
+  // 配置为 * 时保持开放（方便自部署）；否则只回填列出的来源，避免任意站点借用接口
+  const origin = req.headers.origin
+  const allowed =
+    corsWildcard ? '*' : typeof origin === 'string' && corsOrigins.includes(origin) ? origin : null
+  if (allowed) {
+    res.setHeader('Access-Control-Allow-Origin', allowed)
+    if (allowed !== '*') {
+      res.setHeader('Vary', 'Origin')
+    }
+  }
   res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type')
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS')
+}
+
+/** 登录 / 注册限流：同一 IP 10 分钟最多 20 次，挡住撞库与刷 scrypt 的请求 */
+const AUTH_WINDOW_MS = 10 * 60 * 1000
+const AUTH_MAX_ATTEMPTS = 20
+const authAttempts = new Map()
+
+const clientAddress = (req) => {
+  // nginx 会覆盖 X-Real-IP；没有时取 XFF 最后一段（代理追加的真实地址），避免客户端伪造第一段刷限流
+  const realIp = req.headers['x-real-ip']
+  if (typeof realIp === 'string' && realIp.trim()) {
+    return realIp.trim()
+  }
+  const forwarded = req.headers['x-forwarded-for']
+  if (typeof forwarded === 'string' && forwarded.trim()) {
+    const parts = forwarded.split(',')
+    return parts[parts.length - 1].trim()
+  }
+  return req.socket.remoteAddress || 'unknown'
+}
+
+const takeAuthAttempt = (req) => {
+  const now = Date.now()
+  for (const [key, entry] of authAttempts) {
+    if (entry.resetAt <= now) {
+      authAttempts.delete(key)
+    }
+  }
+  const key = clientAddress(req)
+  const entry = authAttempts.get(key)
+  if (!entry) {
+    authAttempts.set(key, { count: 1, resetAt: now + AUTH_WINDOW_MS })
+    return true
+  }
+  entry.count += 1
+  return entry.count <= AUTH_MAX_ATTEMPTS
+}
+
+const requireAuthAttempt = (req, res) => {
+  if (takeAuthAttempt(req)) {
+    return
+  }
+  res.setHeader('Retry-After', String(Math.ceil(AUTH_WINDOW_MS / 1000)))
+  throw new HttpError(429, '尝试次数过多，请稍后再试', 'too_many_attempts')
 }
 
 const sendJson = (res, status, payload) => {
@@ -34,6 +96,8 @@ const sendJson = (res, status, payload) => {
     'Content-Type': 'application/json; charset=utf-8',
     'Content-Length': Buffer.byteLength(body),
     'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
   })
   res.end(body)
 }
@@ -96,11 +160,12 @@ const requireUser = (req) => {
   if (!token) {
     throw new HttpError(401, '请先登录', 'unauthorized')
   }
-  const user = store.findTokenUser(token, Date.now())
+  const tokenHash = hashToken(token)
+  const user = store.findTokenUser(tokenHash, Date.now())
   if (!user) {
     throw new HttpError(401, '登录已过期，请重新登录', 'unauthorized')
   }
-  return { ...user, token }
+  return { ...user, tokenHash }
 }
 
 const decodeId = (raw) => {
@@ -131,8 +196,8 @@ const parseCredentials = (body) => {
   if (!USERNAME_PATTERN.test(username)) {
     throw new HttpError(400, '用户名需为 3-32 位字母、数字或 _ . -', 'invalid_username')
   }
-  if (password.length < 6 || password.length > 128) {
-    throw new HttpError(400, '密码长度需为 6-128 位', 'invalid_password')
+  if (password.length < 8 || password.length > 128) {
+    throw new HttpError(400, '密码长度需为 8-128 位', 'invalid_password')
   }
   return { username, password }
 }
@@ -140,7 +205,7 @@ const parseCredentials = (body) => {
 const issueToken = (userId) => {
   store.deleteExpiredTokens(Date.now())
   const token = createToken()
-  store.createToken(token, userId, Date.now() + config.tokenTtlMs)
+  store.createToken(hashToken(token), userId, Date.now() + config.tokenTtlMs)
   return token
 }
 
@@ -195,19 +260,23 @@ const handleApi = async (req, res, url) => {
   const { pathname } = url
 
   if (pathname === '/api/auth/register' && method === 'POST') {
+    requireAuthAttempt(req, res)
     const { username, password } = parseCredentials(await readJson(req))
     if (store.findUserByUsername(username)) {
       throw new HttpError(409, '该用户名已被注册', 'username_taken')
     }
-    const user = store.createUser(randomUUID(), username, hashPassword(password))
+    const user = store.createUser(randomUUID(), username, await hashPassword(password))
     sendJson(res, 201, { token: issueToken(user.id), user })
     return
   }
 
   if (pathname === '/api/auth/login' && method === 'POST') {
+    requireAuthAttempt(req, res)
     const { username, password } = parseCredentials(await readJson(req))
     const user = store.findUserByUsername(username)
-    if (!user || !verifyPassword(password, user.passwordHash)) {
+    // 用户不存在时也做一次同样耗时的校验，避免通过响应时间判断账号是否存在
+    const valid = await verifyPassword(password, user?.passwordHash ?? dummyPasswordHash)
+    if (!user || !valid) {
       throw new HttpError(401, '用户名或密码错误', 'invalid_credentials')
     }
     sendJson(res, 200, {
@@ -219,7 +288,7 @@ const handleApi = async (req, res, url) => {
 
   if (pathname === '/api/auth/logout' && method === 'POST') {
     const user = requireUser(req)
-    store.deleteToken(user.token)
+    store.deleteToken(user.tokenHash)
     sendJson(res, 200, { ok: true })
     return
   }
@@ -528,6 +597,11 @@ const handleApi = async (req, res, url) => {
         'Content-Type': meta.mime || 'application/octet-stream',
         'Content-Length': stat.size,
         'Cache-Control': 'private, max-age=31536000, immutable',
+        // 附件由用户上传：禁止 MIME 嗅探，SVG/HTML 等即使被直接打开也不能执行脚本
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "sandbox; default-src 'none'",
+        'Cross-Origin-Resource-Policy': 'cross-origin',
+        'Referrer-Policy': 'no-referrer',
       })
       if (method === 'HEAD') {
         res.end()
@@ -599,6 +673,7 @@ const sendFile = async (req, res, target, stat) => {
     'Content-Type': type,
     'Content-Length': stat.size,
     'Cache-Control': target.endsWith('index.html') ? 'no-cache' : 'public, max-age=3600',
+    'X-Content-Type-Options': 'nosniff',
   })
   if (req.method === 'HEAD') {
     res.end()
@@ -645,7 +720,7 @@ const serveStatic = async (req, res, pathname) => {
 }
 
 const server = http.createServer((req, res) => {
-  setCors(res)
+  setCors(req, res)
   if (req.method === 'OPTIONS') {
     res.writeHead(204, { 'Access-Control-Max-Age': '86400' })
     res.end()

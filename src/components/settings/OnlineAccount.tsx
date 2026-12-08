@@ -31,7 +31,7 @@ export const OnlineAccountForm = ({ onAdded }: { onAdded?: () => void }) => {
       setLocalError('onlineUsernameInvalid')
       return
     }
-    if (password.length < 6) {
+    if (password.length < 8) {
       setLocalError('onlinePasswordTooShort')
       return
     }

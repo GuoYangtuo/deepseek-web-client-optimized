@@ -260,7 +260,7 @@ export const en = {
   onlineServerUrl: 'Server URL',
   onlineServerUrlPlaceholder: 'Server URL, e.g. http://localhost:8787',
   onlineUsername: 'Username (3-32 letters, digits, _ . -)',
-  onlinePassword: 'Password (at least 6 characters)',
+  onlinePassword: 'Password (at least 8 characters)',
   onlineLogin: 'Sign in',
   onlineRegister: 'Sign up',
   onlineLogout: 'Sign out',
@@ -274,7 +274,7 @@ export const en = {
   onlineLoginFailed: 'Sign-in failed: {message}',
   onlineRegisterFailed: 'Sign-up failed: {message}',
   onlineUsernameInvalid: 'Username must be 3-32 letters, digits, or _ . -',
-  onlinePasswordTooShort: 'Password must be at least 6 characters',
+  onlinePasswordTooShort: 'Password must be at least 8 characters',
   historyImportDescriptionOnline:
     'In online mode, importing overwrites all conversations, folders, and attachments stored on the server for this account. DeepSeek ZIP exports are supported.',
   onlineMigrating: 'Uploading local data ({processed}/{total})',

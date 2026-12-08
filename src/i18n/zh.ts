@@ -247,7 +247,7 @@ export const zh = {
   onlineServerUrl: '服务器地址',
   onlineServerUrlPlaceholder: '服务器地址，如 http://localhost:8787',
   onlineUsername: '用户名（3-32 位字母、数字或 _ . -）',
-  onlinePassword: '密码（至少 6 位）',
+  onlinePassword: '密码（至少 8 位）',
   onlineLogin: '登录',
   onlineRegister: '注册',
   onlineLogout: '退出登录',
@@ -260,7 +260,7 @@ export const zh = {
   onlineLoginFailed: '登录失败：{message}',
   onlineRegisterFailed: '注册失败：{message}',
   onlineUsernameInvalid: '用户名需为 3-32 位字母、数字或 _ . -',
-  onlinePasswordTooShort: '密码至少需要 6 位',
+  onlinePasswordTooShort: '密码至少需要 8 位',
   historyImportDescriptionOnline:
     '在线模式下导入会覆盖当前账号在服务器上的全部对话、文件夹和附件，支持 DeepSeek 导出的 ZIP 文件。',
   onlineMigrating: '正在上传本地数据（{processed}/{total}）',

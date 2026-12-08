@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { hashToken } from './auth.js'
 import { config, databaseFile, filesDir, importsDir } from './config.js'
 
 /** 默认文件夹的固定 ID，与前端 folderTypes.ts 保持一致。 */
@@ -23,7 +24,7 @@ db.exec(`
   );
 
   CREATE TABLE IF NOT EXISTS tokens (
-    token TEXT PRIMARY KEY,
+    token_hash TEXT PRIMARY KEY,
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     created_at INTEGER NOT NULL,
     expires_at INTEGER NOT NULL
@@ -101,6 +102,35 @@ db.exec(`
   );
 `)
 
+// 旧版本把令牌明文存进 tokens(token)，升级为摘要存储；已有令牌迁移后仍可继续使用
+const tokenColumns = db.prepare('PRAGMA table_info(tokens)').all()
+if (tokenColumns.some((column) => column.name === 'token')) {
+  const rows = db.prepare('SELECT token, user_id, created_at, expires_at FROM tokens').all()
+  db.exec('BEGIN')
+  try {
+    db.exec('DROP TABLE tokens')
+    db.exec(`
+      CREATE TABLE tokens (
+        token_hash TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL
+      )
+    `)
+    const insert = db.prepare(
+      'INSERT OR REPLACE INTO tokens (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)'
+    )
+    for (const row of rows) {
+      insert.run(hashToken(row.token), row.user_id, row.created_at, row.expires_at)
+    }
+    db.exec('CREATE INDEX IF NOT EXISTS tokens_user ON tokens(user_id)')
+    db.exec('COMMIT')
+  } catch (error) {
+    db.exec('ROLLBACK')
+    throw error
+  }
+}
+
 const sessionSummary = (row) => ({
   id: row.id,
   title: row.title,
@@ -124,24 +154,21 @@ export const createUser = (id, username, passwordHash) => {
   return { id, username }
 }
 
-export const createToken = (token, userId, expiresAt) => {
-  db.prepare('INSERT INTO tokens (token, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)').run(
-    token,
-    userId,
-    Date.now(),
-    expiresAt
-  )
+export const createToken = (tokenHash, userId, expiresAt) => {
+  db.prepare(
+    'INSERT INTO tokens (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)'
+  ).run(tokenHash, userId, Date.now(), expiresAt)
 }
 
-export const findTokenUser = (token, now) =>
+export const findTokenUser = (tokenHash, now) =>
   db
     .prepare(
-      'SELECT u.id AS id, u.username AS username FROM tokens t JOIN users u ON u.id = t.user_id WHERE t.token = ? AND t.expires_at > ?'
+      'SELECT u.id AS id, u.username AS username FROM tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND t.expires_at > ?'
     )
-    .get(token, now)
+    .get(tokenHash, now)
 
-export const deleteToken = (token) => {
-  db.prepare('DELETE FROM tokens WHERE token = ?').run(token)
+export const deleteToken = (tokenHash) => {
+  db.prepare('DELETE FROM tokens WHERE token_hash = ?').run(tokenHash)
 }
 
 export const deleteExpiredTokens = (now) => {
