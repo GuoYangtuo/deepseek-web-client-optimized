@@ -8,6 +8,7 @@ import type {
   StopReason,
   TextCitation,
 } from '../api/types.js'
+import { DEFAULT_FOLDER_ID } from './folderTypes.js'
 
 /**
  * 消息附件。id 是本地标识（IndexedDB files 表的主键，原件按它存储，所有引用同一 id 的消息共用一份），
@@ -116,10 +117,19 @@ export type Session = {
   messages: Message[]
   /** undefined 表示线性消息列表；null 表示空会话。 */
   rootMessageId?: string | null
+  /** 所属文件夹；旧记录缺省时归入默认文件夹。 */
+  folderId?: string
 }
 
 /** 会话列表元数据；消息只在打开会话时加载。 */
-export type SessionSummary = Pick<Session, 'id' | 'title' | 'createdAt' | 'updatedAt'>
+export type SessionSummary = Pick<
+  Session,
+  'id' | 'title' | 'createdAt' | 'updatedAt' | 'folderId'
+>
+
+/** 会话所在文件夹，旧记录没有记录归属时归入默认文件夹。 */
+export const sessionFolderId = (session: SessionSummary): string =>
+  session.folderId || DEFAULT_FOLDER_ID
 
 /** 显式提取字段，避免将完整会话的消息带进列表。 */
 export const toSessionSummary = (session: SessionSummary): SessionSummary => ({
@@ -127,4 +137,5 @@ export const toSessionSummary = (session: SessionSummary): SessionSummary => ({
   title: session.title,
   createdAt: session.createdAt,
   updatedAt: session.updatedAt,
+  folderId: sessionFolderId(session),
 })

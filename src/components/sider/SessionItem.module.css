@@ -24,7 +24,8 @@
     &:hover,
     &.active {
       .action {
-        display: flex;
+        opacity: 1;
+        pointer-events: auto;
       }
     }
   }
@@ -40,9 +41,16 @@
 }
 
 .action {
-  display: none;
+  display: flex;
   flex-shrink: 0;
   margin-left: 4px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.item.dropTarget {
+  background-color: var(--dsw-alias-interactive-bg-hover);
+  box-shadow: inset 0 0 0 1px var(--dsw-alias-brand-primary);
 }
 
 .renameInput {
@@ -61,7 +69,8 @@
 
 @media (hover: none) {
   .action {
-    display: flex;
+    opacity: 1;
+    pointer-events: auto;
   }
 }
 

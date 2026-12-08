@@ -1,9 +1,22 @@
 import clsx from 'clsx'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
-import { IconPanelLeftOutline16, IconSettingsOutline16, NewChatIcon } from '../base/icons.js'
+import {
+  IconPanelLeftOutline16,
+  IconPlusOutline16,
+  IconSearchOutline16,
+  IconSettingsOutline16,
+  NewChatIcon,
+} from '../base/icons.js'
 import { setSiderCollapsed } from '../../services/settings.js'
-import { groupSessions } from '../../services/chat/sessionGroups.js'
+import {
+  buildFolderTree,
+  createFolder,
+  deleteFolder,
+  resolveSessionFolderId,
+  useFolderStore,
+} from '../../services/chat/folders.js'
+import { createDefaultFolder, type ChatFolder } from '../../services/chat/folderTypes.js'
 import { newChat, removeSession, useChatStore } from '../../services/chat/store.js'
 import type { SessionSummary } from '../../services/chat/types.js'
 import { Button } from '../base/Button.js'
@@ -12,47 +25,47 @@ import { Modal } from '../base/Modal.js'
 import { showToast } from '../base/toastState.js'
 import { openSettings } from '../settings/settingsDialogState.js'
 import { closeMobileSider, useMobileSider } from './mobileSiderState.js'
-import { SessionItem } from './SessionItem.js'
+import { FolderNodeView } from './FolderNode.js'
+import { MoveToFolderDialog } from './MoveToFolderDialog.js'
+import { closeSearch, openSearch, useSearchDialog } from './searchDialogState.js'
 import styles from './Sider.module.css'
 
-/** 展开的侧边栏：名称与收起按钮、开启新对话、按时间分组的会话列表、底部设置；移动端放在抽屉里，收起按钮关闭抽屉 */
+/** 展开的侧边栏：顶部图标按钮、文件夹树；移动端放在抽屉里，收起按钮关闭抽屉 */
 export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
   const t = useTranslate()
   const sessions = useChatStore((state) => state.sessions)
   const activeId = useChatStore((state) => state.activeId)
-  const [now, setNow] = useState(Date.now)
-  const groups = useMemo(() => groupSessions(sessions, now, t), [sessions, now, t])
+  const folders = useFolderStore((state) => state.folders)
   const [deleting, setDeleting] = useState<SessionSummary | null>(null)
+  const [deletingFolder, setDeletingFolder] = useState<ChatFolder | null>(null)
   const [deletePending, setDeletePending] = useState(false)
+  const [folderDeletePending, setFolderDeletePending] = useState(false)
+  const [renamingId, setRenamingId] = useState<string | null>(null)
+  const [moving, setMoving] = useState<SessionSummary | null>(null)
+  const searchOpen = useSearchDialog((state) => state.open)
 
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>
-    const refresh = () => {
-      clearTimeout(timer)
-      const time = Date.now()
-      setNow(time)
-      const midnight = new Date(time).setHours(24, 0, 0, 0)
-      timer = setTimeout(refresh, midnight - time)
-    }
-    const onVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        refresh()
+  const tree = useMemo(
+    () => buildFolderTree(folders.length > 0 ? folders : [createDefaultFolder()]),
+    [folders]
+  )
+  const sessionsByFolder = useMemo(() => {
+    const known = folders.length > 0 ? folders : [createDefaultFolder()]
+    const map = new Map<string, SessionSummary[]>()
+    for (const session of sessions) {
+      const id = resolveSessionFolderId(session, known)
+      const list = map.get(id)
+      if (list) {
+        list.push(session)
+      } else {
+        map.set(id, [session])
       }
     }
-    refresh()
-    document.addEventListener('visibilitychange', onVisibilityChange)
-    window.addEventListener('focus', refresh)
-    return () => {
-      clearTimeout(timer)
-      document.removeEventListener('visibilitychange', onVisibilityChange)
-      window.removeEventListener('focus', refresh)
-    }
-  }, [])
+    return map
+  }, [folders, sessions])
 
   return (
     <div className={clsx(styles.sider, mobile && styles.mobile)}>
       <div className={styles.top}>
-        <div className={styles.appName}>{t('appName')}</div>
         <IconButton
           size="m"
           icon={<IconPanelLeftOutline16 />}
@@ -60,44 +73,73 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
           tooltipPlacement="bottom"
           onClick={() => (mobile ? closeMobileSider() : setSiderCollapsed(true))}
         />
+        <IconButton
+          size="m"
+          icon={<NewChatIcon />}
+          tooltip={t('newChat')}
+          tooltipPlacement="bottom"
+          onClick={() => {
+            closeSearch()
+            newChat()
+            closeMobileSider()
+          }}
+        />
+        <IconButton
+          size="m"
+          icon={<IconPlusOutline16 />}
+          tooltip={t('newFolder')}
+          tooltipPlacement="bottom"
+          onClick={() => {
+            void createFolder().then((id) => {
+              if (id) {
+                setRenamingId(id)
+              } else {
+                showToast({ key: 'folderCreateFailed', type: 'error' })
+              }
+            })
+          }}
+        />
+        <IconButton
+          className={styles.topEnd}
+          size="m"
+          icon={<IconSearchOutline16 />}
+          tooltip={t('searchChats')}
+          tooltipPlacement="bottom"
+          onClick={() => {
+            if (searchOpen) {
+              closeSearch()
+              return
+            }
+            closeMobileSider()
+            openSearch()
+          }}
+        />
+        <IconButton
+          size="m"
+          icon={<IconSettingsOutline16 />}
+          tooltip={t('settings')}
+          tooltipPlacement="bottom"
+          onClick={() => openSettings('general')}
+        />
       </div>
-      <button
-        type="button"
-        className={styles.newChat}
-        onClick={() => {
-          newChat()
-          closeMobileSider()
-        }}
-      >
-        <span className={styles.newChatIcon}>
-          <NewChatIcon />
-        </span>
-        {t('newChat')}
-      </button>
       <div className={styles.listWrap}>
         <div className={styles.list}>
-          {groups.map((group) => (
-            <div key={group.key} className={styles.section}>
-              <div className={styles.sectionHeader}>{group.label}</div>
-              {group.sessions.map((session) => (
-                <SessionItem
-                  key={session.id}
-                  session={session}
-                  active={session.id === activeId}
-                  onDelete={() => setDeleting(session)}
-                />
-              ))}
-            </div>
+          {tree.map((node) => (
+            <FolderNodeView
+              key={node.folder.id}
+              node={node}
+              depth={0}
+              activeId={activeId}
+              sessionsByFolder={sessionsByFolder}
+              renamingId={renamingId}
+              onStartRename={setRenamingId}
+              onStopRename={() => setRenamingId(null)}
+              onDeleteSession={setDeleting}
+              onMoveSession={setMoving}
+              onDeleteFolder={setDeletingFolder}
+            />
           ))}
         </div>
-      </div>
-      <div className={styles.bottom}>
-        <button type="button" className={styles.settings} onClick={() => openSettings('general')}>
-          <span className={styles.settingsIcon}>
-            <IconSettingsOutline16 />
-          </span>
-          <span className={styles.settingsLabel}>{t('settings')}</span>
-        </button>
       </div>
       {deleting ? (
         <Modal
@@ -136,6 +178,48 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
           {t('deleteSessionWithFilesDescription')}
         </Modal>
       ) : null}
+      {deletingFolder ? (
+        <Modal
+          title={t('deleteFolderModalTitle')}
+          onClose={() => {
+            if (!folderDeletePending) {
+              setDeletingFolder(null)
+            }
+          }}
+          footer={
+            <>
+              <Button
+                variant="outlined"
+                disabled={folderDeletePending}
+                onClick={() => setDeletingFolder(null)}
+              >
+                {t('cancel')}
+              </Button>
+              <Button
+                variant="danger"
+                disabled={folderDeletePending}
+                onClick={async () => {
+                  setFolderDeletePending(true)
+                  try {
+                    if (await deleteFolder(deletingFolder.id)) {
+                      setDeletingFolder(null)
+                    } else {
+                      showToast({ key: 'folderDeleteFailed', type: 'error' })
+                    }
+                  } finally {
+                    setFolderDeletePending(false)
+                  }
+                }}
+              >
+                {t('delete')}
+              </Button>
+            </>
+          }
+        >
+          {t('deleteFolderModalDescription')}
+        </Modal>
+      ) : null}
+      {moving ? <MoveToFolderDialog session={moving} onClose={() => setMoving(null)} /> : null}
     </div>
   )
 }

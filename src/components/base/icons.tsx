@@ -543,3 +543,24 @@ export const IconToastError16 = () => (
     />
   </svg>
 )
+
+/** 文件夹图标：收起与展开共用，打开状态由旁边的箭头表示 */
+export const IconFolderOutline16 = () => (
+  <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path
+      d="M2 4.5C2 3.67 2.67 3 3.5 3h2.38c.4 0 .78.16 1.06.44l1.12 1.12c.28.28.66.44 1.06.44H12.5c.83 0 1.5.67 1.5 1.5v5.5c0 .83-.67 1.5-1.5 1.5h-9c-.83 0-1.5-.67-1.5-1.5V4.5Z"
+      stroke="currentColor"
+      strokeWidth="1.3"
+    />
+  </svg>
+)
+
+/** 新增文件夹等「加号」操作 */
+export const IconPlusOutline16 = () => (
+  <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path
+      d="M7.25 2.5H8.75V7.25H13.5V8.75H8.75V13.5H7.25V8.75H2.5V7.25H7.25V2.5Z"
+      fill="currentColor"
+    />
+  </svg>
+)

@@ -9,6 +9,7 @@ import {
   selectSession,
   useChatStore,
 } from '../services/chat/store.js'
+import { initFolders } from '../services/chat/folders.js'
 import { SearchPanel } from '../components/search/SearchPanel.js'
 import { closeSearchPanel } from '../components/search/searchPanelState.js'
 import { SessionView } from '../components/session/SessionView.js'
@@ -24,6 +25,8 @@ import { stopReadAloud } from '../services/speech/readAloud.js'
 import { CollapsedSider } from '../components/sider/CollapsedSider.js'
 import { closeMobileSider } from '../components/sider/mobileSiderState.js'
 import { MobileSider, Sider } from '../components/sider/Sider.js'
+import { SearchChatsView } from '../components/sider/SearchChatsView.js'
+import { closeSearch, useSearchDialog } from '../components/sider/searchDialogState.js'
 import styles from './App.module.css'
 
 export const App = () => {
@@ -49,6 +52,7 @@ export const App = () => {
     state.activeId === null ? false : Object.hasOwn(state.streaming, state.activeId)
   )
   const activeId = useChatStore((state) => state.activeId)
+  const searchOpen = useSearchDialog((state) => state.open)
 
   usePreventPageScroll(isMobile)
 
@@ -67,8 +71,14 @@ export const App = () => {
   // 移动端选中会话、切换布局后收起抽屉
   useEffect(closeMobileSider, [activeId, isMobile])
 
+  // 搜索结果与侧边栏都能切换会话；切换后关闭搜索，回到对话内容
+  useEffect(() => {
+    closeSearch()
+  }, [activeId])
+
   useEffect(() => {
     void initChat()
+    void initFolders()
     // 首次打开先在设置里输入 API Key
     ensureApiKey()
   }, [])
@@ -92,8 +102,10 @@ export const App = () => {
             </div>
           ) : null}
           <div className={styles.content}>
-            {siderCollapsed ? <CollapsedSider /> : null}
-            {!ready || (activeId !== null && !session) ? (
+            {siderCollapsed && !searchOpen ? <CollapsedSider /> : null}
+            {searchOpen ? (
+              <SearchChatsView />
+            ) : !ready || (activeId !== null && !session) ? (
               <div className={styles.loadingView}>
                 {isMobile ? <MobileHeader /> : null}
                 <div className={styles.loadingState} role="status" aria-live="polite">

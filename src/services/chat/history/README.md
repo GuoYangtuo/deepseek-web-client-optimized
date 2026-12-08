@@ -8,6 +8,7 @@ chat-demo 使用 `export_format_version: 3` 的历史会话 ZIP，导出文件�
 
 ```text
 manifest.json                                      格式版本，必须是首个条目
+chat_history_folders.json                          对话文件夹树与会话归属（本项目附加）
 chat_sessions/{session_id}.json                    全部会话 JSON（含消息树）
 chat_session_index.json                            会话索引
 chat_sessions/{session_id}_files/{file_id}_{file_name}  全部图片原件
@@ -15,13 +16,36 @@ chat_sessions/{session_id}_files/{file_id}_{file_name}  全部图片原件
 
 导入也支持“会话 JSON → 该会话图片”交错排列、索引在末尾的顺序。`user.json` 可位于 manifest 与会话之间，导入时跳过；本项目不导出账号信息。图片按 `FILE.export_path` 匹配。
 
+## 文件夹
+
+`chat_history_folders.json` 使用独立的 `format_version: 1`，保存文件夹列表与会话归属：
+
+```json
+{
+  "format_version": 1,
+  "folders": [
+    {
+      "id": "…",
+      "name": "…",
+      "parent_id": null,
+      "order": 0,
+      "expanded": true,
+      "show_all": false
+    }
+  ],
+  "sessions": [{ "session_id": "…", "folder_id": "…" }]
+}
+```
+
+`parent_id` 为 `null` 表示顶层，`order` 决定同一父文件夹下的排列顺序，`expanded` 与 `show_all` 分别是展开状态和默认文件夹是否显示全部对话。默认文件夹使用固定 ID `default`。这个条目是可选扩展：官方导出的 ZIP 没有它，导入时会重置为一个默认文件夹，全部会话归入默认文件夹。导入时缺少默认文件夹会补齐；父节点缺失、指向自身或成环的文件夹会放回顶层；指向不存在文件夹的会话归入默认文件夹。
+
 可选字段允许缺省；时间接受以 `Z` 结尾、带可选小数秒的 UTC 时间。校验后只保留已定义字段，未知类型或无法解析的内容片段直接丢弃；容器和元数据字段不合法仍会导致导入失败。
 
 ## 导入与替换
 
 1. 用户确认覆盖后，先读取首个条目检查格式与版本；不符合时直接失败，不中止正在生成的回答。
-2. 检查通过后停止生成，导入期间禁止修改会话。逐条解析会话并写入 IndexedDB 暂存区，按 `FILE.is_image` 保留图片身份，再读取图片原件并回填 MIME。图片按文件 ID 去重；字节识别仅补充具体 MIME，无法识别时仍按图片处理。
-3. 校验索引与会话一一对应、消息树和 ZIP 完整性后，在同一个事务中用暂存内容替换全部本地会话与附件。校验或提交失败时保留原有记录；中断遗留的暂存在下次导入前清理。
+2. 检查通过后停止生成，导入期间禁止修改会话。逐条解析会话并写入 IndexedDB 暂存区，按 `FILE.is_image` 保留图片身份，再读取图片原件并回填 MIME。图片按文件 ID 去重；字节识别仅补充具体 MIME，无法识别时仍按图片处理。文件夹树同样写入暂存区，会话归属在全部条目读完后再回填。
+3. 校验索引与会话一一对应、消息树和 ZIP 完整性后，在同一个事务中用暂存内容替换全部本地会话、文件夹与附件。校验或提交失败时保留原有记录；中断遗留的暂存在下次导入前清理。
 
 消息树以 `id` / `parent_id` 还原，父消息 ID 必须小于子消息 ID、角色交替、根为提问。`current_message_id` 决定当前分支；其他节点默认选中 ID 最大的子消息。缺失原件的附件保留文件名和大小，不进入后续请求；有原件的导入图片在首次用于请求时上传。
 
@@ -40,7 +64,7 @@ chat_sessions/{session_id}_files/{file_id}_{file_name}  全部图片原件
 
 ## 导出范围
 
-导出完整消息树与当前分支，只附带本地存在的图片原件；非图片附件仅有元数据。所有消息都从当前正式消息转换为归档片段，包含搜索状态、页内查找词、模板正文、思考用时，以及成功阅读链接结果的签名、URL 和标题。导入后修改的内容、状态和附件以当前值为准，不回写原始归档。具体映射见 [toArchive.ts](./toArchive.ts)。
+导出完整消息树与当前分支，只附带本地存在的图片原件；非图片附件仅有元数据。所有消息都从当前正式消息转换为归档片段，包含搜索状态、页内查找词、模板正文、思考用时，以及成功阅读链接结果的签名、URL 和标题。导入后修改的内容、状态和附件以当前值为准，不回写原始归档。具体映射见 [toArchive.ts](./toArchive.ts)。导出同时写入全部文件夹及其顺序、展开状态和会话归属，导入时整体替换本地文件夹树。
 
 本地错误和拒绝提示以导出时的界面语言写入 `TEMPLATE_RESPONSE`，导入后保留文案且不参与上下文；正常空回复和达到长度上限的回复不补造提示。已有模板原样保留，重复导出不会重复追加这些提示。
 
@@ -53,6 +77,7 @@ chat_sessions/{session_id}_files/{file_id}_{file_name}  全部图片原件
 | 文件                                                                           | 职责                           |
 | ------------------------------------------------------------------------------ | ------------------------------ |
 | [format.ts](./format.ts)、[schema.ts](./schema.ts)                             | 归档类型与字段校验             |
+| [folderArchive.ts](./folderArchive.ts)                                         | 文件夹树导出整理与导入校验     |
 | [toLocal.ts](./toLocal.ts)、[toArchive.ts](./toArchive.ts)                     | 归档与本地消息转换             |
 | [importArchive.ts](./importArchive.ts)、[exportArchive.ts](./exportArchive.ts) | 条目读取、暂存与归档组装       |
 | [zipReader.ts](./zipReader.ts)、[zipWriter.ts](./zipWriter.ts)                 | ZIP 读写及路径、大小、CRC 校验 |

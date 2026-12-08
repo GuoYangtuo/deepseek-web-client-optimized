@@ -1,0 +1,140 @@
+.group {
+  display: flex;
+  flex-direction: column;
+}
+
+.folder {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 36px;
+  padding-right: 6px;
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-primary);
+  cursor: pointer;
+  user-select: none;
+
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--dsw-specific-sidebar-nav-item-hover);
+
+      .action {
+        opacity: 1;
+        pointer-events: auto;
+      }
+    }
+  }
+}
+
+.dropTarget {
+  background-color: var(--dsw-alias-interactive-bg-hover);
+  box-shadow: inset 0 0 0 1px var(--dsw-alias-brand-primary);
+}
+
+.dropBefore {
+  box-shadow: inset 0 2px 0 var(--dsw-alias-brand-primary);
+}
+
+.dropAfter {
+  box-shadow: inset 0 -2px 0 var(--dsw-alias-brand-primary);
+}
+
+.chevron {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.folderIcon {
+  display: flex;
+  flex-shrink: 0;
+  margin-left: 4px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.folderName {
+  flex: 1;
+  min-width: 0;
+  margin-left: 6px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.action {
+  display: flex;
+  flex-shrink: 0;
+  margin-left: 4px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.renameInput {
+  box-sizing: border-box;
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--dsw-alias-brand-primary);
+  background-color: var(--dsw-specific-input-major);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 14px;
+  outline: none;
+}
+
+.moreRow {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 10px;
+  background: none;
+  color: var(--dsw-alias-label-tertiary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--dsw-alias-brand-primary);
+    background-color: var(--dsw-specific-sidebar-nav-item-hover);
+  }
+}
+
+@media (hover: none) {
+  .action {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+@media not all and (min-width: 768px) {
+  .folder {
+    height: 44px;
+    border-radius: 16px;
+    font-size: 16px;
+    line-height: 22px;
+  }
+
+  .renameInput {
+    height: 44px;
+    padding: 0 12px;
+    border-radius: 16px;
+    font-size: 16px;
+  }
+
+  .moreRow {
+    padding: 8px 12px;
+    font-size: 14px;
+    line-height: 20px;
+  }
+}

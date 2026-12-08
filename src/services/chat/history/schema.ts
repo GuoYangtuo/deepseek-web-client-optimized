@@ -1,6 +1,8 @@
 import { BackupError, fail } from './errors.js'
 import {
   EXPORT_FORMAT_VERSION,
+  FOLDERS_FORMAT_VERSION,
+  type ArchiveFolders,
   type ChatMessage,
   type FileEntry,
   type Fragment,
@@ -226,6 +228,8 @@ const sessionId: Read<string> = (value) => {
   return id && !/[/\\]/.test(id) && id !== '.' && id !== '..' ? id : invalid()
 }
 
+const folderId = sessionId
+
 /** 版本号用于校验归档格式兼容性；字段结构由各字段的校验函数保证。 */
 export const checkManifest = (value: unknown): void => {
   const version = record(value).export_format_version
@@ -234,6 +238,38 @@ export const checkManifest = (value: unknown): void => {
   }
   if (version !== EXPORT_FORMAT_VERSION) {
     fail('backupInvalidVersion')
+  }
+}
+
+export const readFoldersFile: Read<ArchiveFolders> = (value) => {
+  const item = record(value)
+  const version = number(item.format_version)
+  if (version > FOLDERS_FORMAT_VERSION) {
+    fail('backupNewerVersion')
+  }
+  if (version !== FOLDERS_FORMAT_VERSION) {
+    fail('backupInvalidVersion')
+  }
+  return {
+    format_version: FOLDERS_FORMAT_VERSION,
+    folders: list((entry) => {
+      const folder = record(entry)
+      return {
+        id: folderId(folder.id),
+        name: string(folder.name),
+        parent_id: nullable(folderId)(folder.parent_id),
+        order: number(folder.order),
+        expanded: boolean(folder.expanded),
+        show_all: boolean(folder.show_all),
+      }
+    })(item.folders),
+    sessions: list((entry) => {
+      const session = record(entry)
+      return {
+        session_id: sessionId(session.session_id),
+        folder_id: folderId(session.folder_id),
+      }
+    })(item.sessions),
   }
 }
 

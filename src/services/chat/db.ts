@@ -1,8 +1,9 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
+import { DEFAULT_FOLDER_ID, createDefaultFolder, type ChatFolder } from './folderTypes.js'
 import { toSessionSummary, type Session, type SessionSummary } from './types.js'
 
 /** IndexedDB 存储结构版本；新增或调整存储、索引时递增。 */
-const DB_VERSION = 11
+const DB_VERSION = 12
 
 /** 文件原件按附件的本地 id 存储，所有引用同一 id 的消息共用一份；用于缩略图、打开查看，以及没有 serverId 时补传。 */
 export type StoredFile = {
@@ -23,12 +24,15 @@ interface ChatDB extends DBSchema {
   }
   /** 当前使用的文件原件 */
   files: { key: string; value: StoredFile }
+  /** 对话历史文件夹树；默认文件夹也作为普通记录保存在这里 */
+  folders: { key: string; value: ChatFolder }
   /**
    * 历史导入的暂存：导入过程中会话与原件只写入这两个存储，`sessions` / `files` 保持不变；
    * 全部校验通过后在一个事务中替换正式数据并清空暂存，失败时只清空暂存。
    */
   sessionsStaging: { key: string; value: Session }
   filesStaging: { key: string; value: StoredFile }
+  foldersStaging: { key: string; value: ChatFolder }
 }
 
 let dbPromise: Promise<IDBPDatabase<ChatDB>> | null = null
@@ -57,7 +61,14 @@ const getDB = () =>
   (dbPromise ??= openDB<ChatDB>('chat-demo', DB_VERSION, {
     upgrade(db, _oldVersion, _newVersion, tx) {
       // 初始化当前格式需要的存储与索引，不迁移旧消息。
-      for (const name of ['sessions', 'files', 'sessionsStaging', 'filesStaging'] as const) {
+      for (const name of [
+        'sessions',
+        'files',
+        'folders',
+        'sessionsStaging',
+        'filesStaging',
+        'foldersStaging',
+      ] as const) {
         if (!db.objectStoreNames.contains(name)) {
           db.createObjectStore(name, { keyPath: 'id' })
         }
@@ -80,6 +91,121 @@ export const loadSessionSummaries = async (): Promise<SessionSummary[]> =>
 
 export const loadSession = async (id: string): Promise<Session | undefined> =>
   (await getDB()).get('sessions', id)
+
+export type SessionSearchMatch = {
+  id: string
+  /** 命中消息的上下文摘要；命中标题时为 null */
+  snippet: string | null
+}
+
+const SEARCH_SNIPPET_BEFORE = 60
+const SEARCH_SNIPPET_AFTER = 160
+
+const collapseText = (text: string) => text.replace(/\s+/g, ' ').trim()
+
+const matchSnippet = (text: string, needle: string): string | null => {
+  const normalized = collapseText(text)
+  const index = normalized.toLowerCase().indexOf(needle)
+  if (index < 0) {
+    return null
+  }
+  const start = Math.max(0, index - SEARCH_SNIPPET_BEFORE)
+  const end = Math.min(normalized.length, index + needle.length + SEARCH_SNIPPET_AFTER)
+  return `${start > 0 ? '…' : ''}${normalized.slice(start, end)}${end < normalized.length ? '…' : ''}`
+}
+
+const searchableText = (message: Session['messages'][number]) =>
+  message.role === 'user'
+    ? message.content
+    : message.blocks.map((block) => (block.type === 'text' ? block.text : '')).join('\n')
+
+/** 在标题和全部消息（含未选中的分支）中查找关键词，返回会话 ID 与命中位置的摘要。 */
+export const searchSessions = async (query: string): Promise<SessionSearchMatch[]> => {
+  const needle = collapseText(query).toLowerCase()
+  if (!needle) {
+    return []
+  }
+  const results: SessionSearchMatch[] = []
+  const tx = (await getDB()).transaction('sessions', 'readonly')
+  await Promise.all([
+    (async () => {
+      for (let cursor = await tx.store.openCursor(); cursor; cursor = await cursor.continue()) {
+        const session = cursor.value
+        if (session.title.toLowerCase().includes(needle)) {
+          results.push({ id: session.id, snippet: null })
+          continue
+        }
+        let snippet: string | null = null
+        for (const message of session.messages) {
+          snippet = matchSnippet(searchableText(message), needle)
+          if (snippet) {
+            break
+          }
+        }
+        if (snippet) {
+          results.push({ id: session.id, snippet })
+        }
+      }
+    })(),
+    tx.done,
+  ])
+  return results
+}
+
+export const loadFolders = async (): Promise<ChatFolder[]> => (await getDB()).getAll('folders')
+
+/** 批量写入文件夹：新建、重命名、调整顺序与展开状态都用它。 */
+export const saveFolders = async (folders: ChatFolder[]): Promise<void> => {
+  if (!folders.length) {
+    return
+  }
+  const tx = (await getDB()).transaction('folders', 'readwrite')
+  await Promise.all([...folders.map((folder) => tx.store.put(folder)), tx.done])
+}
+
+export const saveFolder = (folder: ChatFolder): Promise<void> => saveFolders([folder])
+
+/** 删除文件夹记录；需要先把它里面的会话和子文件夹移到别处。 */
+export const deleteFolder = async (id: string): Promise<void> => {
+  if (id === DEFAULT_FOLDER_ID) {
+    return
+  }
+  const tx = (await getDB()).transaction('folders', 'readwrite')
+  await Promise.all([tx.store.delete(id), tx.done])
+}
+
+/** 把会话移动到文件夹，同时更新详情与列表元数据；未打开的会话不读取消息。 */
+export const moveSessions = async (ids: readonly string[], folderId: string): Promise<void> => {
+  if (!ids.length) {
+    return
+  }
+  const tx = (await getDB()).transaction(['sessions', 'sessionSummaries'], 'readwrite')
+  await Promise.all([
+    (async () => {
+      try {
+        for (const id of ids) {
+          const session = await tx.objectStore('sessions').get(id)
+          if (session) {
+            session.folderId = folderId
+            await tx.objectStore('sessions').put(session)
+            await tx.objectStore('sessionSummaries').put(storedSummary(session))
+            continue
+          }
+          const summaries = tx.objectStore('sessionSummaries')
+          const summary = await summaries.get(id)
+          if (summary) {
+            summary.folderId = folderId
+            await summaries.put(summary)
+          }
+        }
+      } catch (error) {
+        abortTransaction(tx)
+        throw error
+      }
+    })(),
+    tx.done,
+  ])
+}
 
 export const saveSession = async (session: Session, files: StoredFile[] = []): Promise<void> => {
   const summary = storedSummary(session)
@@ -162,10 +288,14 @@ export const loadFile = async (id: string): Promise<Blob | undefined> =>
 
 /** 清空导入暂存：开始导入前清除上次中断（如关闭页面）遗留的数据，导入失败后清除本次写入。 */
 export const clearStaging = async (): Promise<void> => {
-  const tx = (await getDB()).transaction(['sessionsStaging', 'filesStaging'], 'readwrite')
+  const tx = (await getDB()).transaction(
+    ['sessionsStaging', 'filesStaging', 'foldersStaging'],
+    'readwrite'
+  )
   await Promise.all([
     tx.objectStore('sessionsStaging').clear(),
     tx.objectStore('filesStaging').clear(),
+    tx.objectStore('foldersStaging').clear(),
     tx.done,
   ])
 }
@@ -180,6 +310,42 @@ export const addStagingSessions = async (sessions: Session[]): Promise<void> => 
 
 export const saveStagingFiles = (files: StoredFile[]): Promise<void> =>
   putFiles('filesStaging', files)
+
+/** 导入归档中的文件夹树；没有文件夹数据时暂存为空，提交时只保留默认文件夹。 */
+export const saveStagingFolders = async (folders: ChatFolder[]): Promise<void> => {
+  if (!folders.length) {
+    return
+  }
+  const tx = (await getDB()).transaction('foldersStaging', 'readwrite')
+  await Promise.all([...folders.map((folder) => tx.store.put(folder)), tx.done])
+}
+
+/** 归档里的会话归属可能在文件夹数据之后才读到，读取完成后统一回填。 */
+export const updateStagingSessionFolders = async (
+  mapping: ReadonlyMap<string, string>
+): Promise<void> => {
+  if (mapping.size === 0) {
+    return
+  }
+  const tx = (await getDB()).transaction('sessionsStaging', 'readwrite')
+  await Promise.all([
+    (async () => {
+      try {
+        for (const [id, folderId] of mapping) {
+          const session = await tx.store.get(id)
+          if (session && session.folderId !== folderId) {
+            session.folderId = folderId
+            await tx.store.put(session)
+          }
+        }
+      } catch (error) {
+        abortTransaction(tx)
+        throw error
+      }
+    })(),
+    tx.done,
+  ])
+}
 
 /** 回填 MIME，保留归档中的 isImage 标识。 */
 export const updateStagingFileTypes = async (
@@ -225,13 +391,21 @@ export const updateStagingFileTypes = async (
 }
 
 /**
- * 导入完成后用暂存替换正式数据：同一事务中替换会话、摘要和原件，并清空暂存。
+ * 导入完成后用暂存替换正式数据：同一事务中替换会话、摘要、原件和文件夹，并清空暂存。
  * 逐条游标复制，同一时间只读取一条记录；事务失败时整体回滚，正式数据不变。
  */
 export const commitStaging = async (): Promise<SessionSummary[]> => {
   const summaries: SessionSummary[] = []
   const tx = (await getDB()).transaction(
-    ['sessions', 'sessionSummaries', 'files', 'sessionsStaging', 'filesStaging'],
+    [
+      'sessions',
+      'sessionSummaries',
+      'files',
+      'folders',
+      'sessionsStaging',
+      'filesStaging',
+      'foldersStaging',
+    ],
     'readwrite'
   )
   const move = async (from: 'sessionsStaging' | 'filesStaging', to: 'sessions' | 'files') => {
@@ -260,7 +434,37 @@ export const commitStaging = async (): Promise<SessionSummary[]> => {
       throw error
     }
   }
-  await Promise.all([move('sessionsStaging', 'sessions'), move('filesStaging', 'files'), tx.done])
+  const moveFolders = async () => {
+    try {
+      const target = tx.objectStore('folders')
+      await target.clear()
+      let hasDefault = false
+      for (
+        let cursor = await tx.objectStore('foldersStaging').openCursor();
+        cursor;
+        cursor = await cursor.continue()
+      ) {
+        await target.put(cursor.value)
+        if (cursor.value.id === DEFAULT_FOLDER_ID) {
+          hasDefault = true
+        }
+      }
+      // 没有文件夹数据的归档（例如官方导出的 ZIP）只保留默认文件夹。
+      if (!hasDefault) {
+        await target.put(createDefaultFolder())
+      }
+      await tx.objectStore('foldersStaging').clear()
+    } catch (error) {
+      abortTransaction(tx)
+      throw error
+    }
+  }
+  await Promise.all([
+    move('sessionsStaging', 'sessions'),
+    move('filesStaging', 'files'),
+    moveFolders(),
+    tx.done,
+  ])
   // 直接返回本次提交的列表，调用方无需在替换成功后再发起可能失败的读取。
   return summaries
 }

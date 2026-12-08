@@ -3,6 +3,8 @@
 export const MANIFEST_PATH = 'manifest.json'
 export const USER_PATH = 'user.json'
 export const INDEX_PATH = 'chat_session_index.json'
+/** 文件夹树与会话归属；官方格式没有这个条目，缺失时按默认文件夹处理 */
+export const FOLDERS_PATH = 'chat_history_folders.json'
 
 export const sessionPath = (sessionId: string) => `chat_sessions/${sessionId}.json`
 

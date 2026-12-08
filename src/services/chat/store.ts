@@ -21,6 +21,7 @@ import {
   getDraft,
   prepareDraftMessage,
 } from './drafts.js'
+import { DEFAULT_FOLDER_ID } from './folderTypes.js'
 import { createLatestReminder } from './latestReminder.js'
 import {
   applyEvent,
@@ -110,7 +111,10 @@ const getStreamController = (id: string) => {
 }
 
 const sameSummary = (a: SessionSummary, b: SessionSummary) =>
-  a.title === b.title && a.createdAt === b.createdAt && a.updatedAt === b.updatedAt
+  a.title === b.title &&
+  a.createdAt === b.createdAt &&
+  a.updatedAt === b.updatedAt &&
+  (a.folderId ?? '') === (b.folderId ?? '')
 
 const sessionAccess = new Map<string, number>()
 const unsavedSessions = new Set<string>()
@@ -463,6 +467,23 @@ export const selectSession = (id: string) => {
   }
 }
 
+/** 文件夹操作移动会话后，同步列表元数据和已加载的详情；落盘由调用方负责。 */
+export const setSessionsFolder = (ids: ReadonlySet<string>, folderId: string) => {
+  if (ids.size === 0) {
+    return
+  }
+  set((state) => ({
+    sessions: state.sessions.map((session) =>
+      ids.has(session.id) ? { ...session, folderId } : session
+    ),
+    sessionCache: Object.fromEntries(
+      Object.entries(state.sessionCache).map(([id, session]) =>
+        ids.has(id) ? [id, { ...session, folderId }] : [id, session]
+      )
+    ),
+  }))
+}
+
 export const renameSession = (id: string, title: string) => {
   if (get().importingHistory || deletingSessions.has(id)) {
     return
@@ -577,6 +598,7 @@ export const sendMessage = (targetSessionId: string | null) => {
       updatedAt: now,
       messages: [],
       rootMessageId: null,
+      folderId: DEFAULT_FOLDER_ID,
     }
     sessionId = session.id
     touchSession(session.id)

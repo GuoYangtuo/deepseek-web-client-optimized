@@ -1,9 +1,22 @@
 import * as db from '../db.js'
 import type { Session } from '../types.js'
 import { BackupError, fail } from './errors.js'
+import { fromArchiveFolders } from './folderArchive.js'
 import type { SessionIndexEntry } from './format.js'
-import { INDEX_PATH, MANIFEST_PATH, USER_PATH, parseSessionPath, sessionFilesDir } from './paths.js'
-import { checkManifest, readSessionFile, readSessionIndex } from './schema.js'
+import {
+  FOLDERS_PATH,
+  INDEX_PATH,
+  MANIFEST_PATH,
+  USER_PATH,
+  parseSessionPath,
+  sessionFilesDir,
+} from './paths.js'
+import {
+  checkManifest,
+  readFoldersFile,
+  readSessionFile,
+  readSessionIndex,
+} from './schema.js'
 import { toLocalSession } from './toLocal.js'
 import {
   ArchiveError,
@@ -101,6 +114,8 @@ export const importArchive = async (
   const stored = new Map<string, string>()
   let manifest = false
   let index: SessionIndexEntry[] | undefined
+  /** 文件夹条目可能出现在会话之前或之后，会话全部写入暂存后再回填归属。 */
+  let folderAssignments: Map<string, string> | undefined
   let currentSessionId: string | undefined
   let totalSessions = 0
 
@@ -177,6 +192,11 @@ export const importArchive = async (
       } else if (path === USER_PATH && !index && imported.size === 0) {
         // 账号信息（已脱敏）不导入；文件可能缺失。
         await skipEntry(entry)
+      } else if (path === FOLDERS_PATH && !index && !folderAssignments) {
+        // 本应用附加的文件夹数据；官方导出的归档没有这个条目。
+        const { folders, sessionFolders } = fromArchiveFolders(readFoldersFile(await readJson(entry)))
+        folderAssignments = sessionFolders
+        await db.saveStagingFolders(folders)
       } else if (sessionId !== null && !index) {
         if (sessionBatchBytes + entry.size > maxSessionBatchBytes) {
           await flushSessions()
@@ -241,6 +261,12 @@ export const importArchive = async (
     fail('backupIncomplete')
   }
   await flushSessions()
+  if (folderAssignments) {
+    // 只回填本次导入的会话；归档里可能带有已被删除会话的归属记录。
+    await db.updateStagingSessionFolders(
+      new Map([...folderAssignments].filter(([sessionId]) => imported.has(sessionId)))
+    )
+  }
   const targetSessions = new Set<string>()
   for (const [id, type] of stored) {
     if (!type) {

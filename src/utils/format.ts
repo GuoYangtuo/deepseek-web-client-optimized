@@ -15,8 +15,3 @@ export const formatDate = (
   }
   return [pad(date.getFullYear(), 4), pad(date.getMonth() + 1), pad(date.getDate())].join(separator)
 }
-
-export const monthKey = (value: string | number | Date): string | null => {
-  const date = toDate(value)
-  return date ? `${date.getFullYear()}-${pad(date.getMonth() + 1)}` : null
-}

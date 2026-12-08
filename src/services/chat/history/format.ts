@@ -14,6 +14,33 @@ export const EXPORT_FORMAT_VERSION = 3
 /** manifest.json，ZIP 的第一个条目 */
 export type Manifest = { export_format_version: typeof EXPORT_FORMAT_VERSION }
 
+/**
+ * 附加文件的版本：官方格式之外的文件夹数据，导入时缺省即为旧归档。
+ * 导出仍在 manifest 中声明官方版本，官方导入仍可读取会话与图片。
+ */
+export const FOLDERS_FORMAT_VERSION = 1
+
+export type ArchiveFolder = {
+  id: string
+  name: string
+  parent_id: string | null
+  order: number
+  expanded: boolean
+  show_all: boolean
+}
+
+export type FolderSession = {
+  session_id: string
+  folder_id: string
+}
+
+/** chat_history_folders.json：文件夹树与会话归属，位于 manifest 之后 */
+export type ArchiveFolders = {
+  format_version: typeof FOLDERS_FORMAT_VERSION
+  folders: ArchiveFolder[]
+  sessions: FolderSession[]
+}
+
 /** chat_session_index.json 的一项，只列出成功写出的会话；位于全部会话 JSON 之后、图片之前 */
 export type SessionIndexEntry = {
   id: string
