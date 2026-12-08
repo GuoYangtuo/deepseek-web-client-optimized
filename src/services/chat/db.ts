@@ -1,18 +1,43 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import { DEFAULT_FOLDER_ID, createDefaultFolder, type ChatFolder } from './folderTypes.js'
-import { toSessionSummary, type Session, type SessionSummary } from './types.js'
+import {
+  toSessionSummary,
+  type Session,
+  type SessionSearchMatch,
+  type SessionSummary,
+  type StoredFile,
+} from './types.js'
+
+export type { StoredFile }
 
 /** IndexedDB 存储结构版本；新增或调整存储、索引时递增。 */
-const DB_VERSION = 12
-
-/** 文件原件按附件的本地 id 存储，所有引用同一 id 的消息共用一份；用于缩略图、打开查看，以及没有 serverId 时补传。 */
-export type StoredFile = {
-  id: string
-  blob: Blob
-}
+const DB_VERSION = 13
 
 /** 文件引用留在摘要中，删除会话时通过索引判断原件是否仍被引用。 */
 type StoredSessionSummary = SessionSummary & { fileIds: string[] }
+
+/** 草稿附件的元信息；原件单独存放，改文字时不必重写整个大文件。 */
+export type StoredDraftAttachment = {
+  id: string
+  name: string
+  /** 保存时解析出的 MIME，恢复时用它重建 File */
+  type: string
+  size: number
+  isImage: boolean
+  /** 已上传到 API 时的 file_id；刷新后可直接复用，不必重新上传 */
+  serverId: string | null
+}
+
+/** 输入框草稿；按数据源（本地数据或账号 ID）与会话区分，null 是新对话。 */
+export type StoredDraft = {
+  /** `${source}:${sessionId ?? ''}` */
+  key: string
+  source: string
+  sessionId: string | null
+  text: string
+  attachments: StoredDraftAttachment[]
+  updatedAt: number
+}
 
 interface ChatDB extends DBSchema {
   /** 当前使用的会话，界面读写都在这里 */
@@ -33,6 +58,10 @@ interface ChatDB extends DBSchema {
   sessionsStaging: { key: string; value: Session }
   filesStaging: { key: string; value: StoredFile }
   foldersStaging: { key: string; value: ChatFolder }
+  /** 输入框草稿的文本与附件元信息，按 source 索引以便整个数据源一起清理 */
+  drafts: { key: string; value: StoredDraft; indexes: { source: string } }
+  /** 草稿附件原件；不参与会话的附件引用统计 */
+  draftFiles: { key: string; value: StoredFile }
 }
 
 let dbPromise: Promise<IDBPDatabase<ChatDB>> | null = null
@@ -79,6 +108,13 @@ const getDB = () =>
       if (!summaries.indexNames.contains('fileIds')) {
         summaries.createIndex('fileIds', 'fileIds', { multiEntry: true })
       }
+      if (!db.objectStoreNames.contains('drafts')) {
+        const drafts = db.createObjectStore('drafts', { keyPath: 'key' })
+        drafts.createIndex('source', 'source')
+      }
+      if (!db.objectStoreNames.contains('draftFiles')) {
+        db.createObjectStore('draftFiles', { keyPath: 'id' })
+      }
     },
   }).catch((error: unknown) => {
     // 打开失败后允许界面重试，避免一直复用已拒绝的 Promise。
@@ -91,12 +127,6 @@ export const loadSessionSummaries = async (): Promise<SessionSummary[]> =>
 
 export const loadSession = async (id: string): Promise<Session | undefined> =>
   (await getDB()).get('sessions', id)
-
-export type SessionSearchMatch = {
-  id: string
-  /** 命中消息的上下文摘要；命中标题时为 null */
-  snippet: string | null
-}
 
 const SEARCH_SNIPPET_BEFORE = 60
 const SEARCH_SNIPPET_AFTER = 160
@@ -467,6 +497,84 @@ export const commitStaging = async (): Promise<SessionSummary[]> => {
   ])
   // 直接返回本次提交的列表，调用方无需在替换成功后再发起可能失败的读取。
   return summaries
+}
+
+const draftKey = (source: string, sessionId: string | null) => `${source}:${sessionId ?? ''}`
+
+/** 读取某个数据源的全部草稿（各会话与「新对话」）。 */
+export const loadDrafts = async (source: string): Promise<StoredDraft[]> =>
+  (await getDB()).getAllFromIndex('drafts', 'source', source)
+
+/** 写入草稿；文本和附件元信息很小，每次输入都可以直接覆盖。 */
+export const saveDraft = async (
+  source: string,
+  sessionId: string | null,
+  text: string,
+  attachments: StoredDraftAttachment[]
+): Promise<void> => {
+  await (await getDB()).put('drafts', {
+    key: draftKey(source, sessionId),
+    source,
+    sessionId,
+    text,
+    attachments,
+    updatedAt: Date.now(),
+  })
+}
+
+export const deleteDraft = async (source: string, sessionId: string | null): Promise<void> => {
+  await (await getDB()).delete('drafts', draftKey(source, sessionId))
+}
+
+/** 上传完成后把 file_id 写进草稿记录；只改附件元信息，不覆盖同时发生的文字修改。 */
+export const setDraftAttachmentServerId = async (
+  source: string,
+  sessionId: string | null,
+  attachmentId: string,
+  serverId: string
+): Promise<void> => {
+  const tx = (await getDB()).transaction('drafts', 'readwrite')
+  const store = tx.objectStore('drafts')
+  const draft = await store.get(draftKey(source, sessionId))
+  const attachment = draft?.attachments.find((item) => item.id === attachmentId)
+  if (draft && attachment && !attachment.serverId) {
+    attachment.serverId = serverId
+    await store.put(draft)
+  }
+  await tx.done
+}
+
+/** 保存草稿附件原件；原件只写一次，后续改文字不会重写。 */
+export const saveDraftFiles = async (files: StoredFile[]): Promise<void> => {
+  if (files.length === 0) {
+    return
+  }
+  const tx = (await getDB()).transaction('draftFiles', 'readwrite')
+  await Promise.all([...files.map((file) => tx.store.put(file)), tx.done])
+}
+
+export const loadDraftFile = async (id: string): Promise<Blob | undefined> =>
+  (await (await getDB()).get('draftFiles', id))?.blob
+
+export const deleteDraftFiles = async (ids: string[]): Promise<void> => {
+  if (ids.length === 0) {
+    return
+  }
+  const tx = (await getDB()).transaction('draftFiles', 'readwrite')
+  await Promise.all([...ids.map((id) => tx.store.delete(id)), tx.done])
+}
+
+/** 清空某个数据源的全部草稿与原件，用于清空或替换该数据源的历史。 */
+export const deleteSourceDrafts = async (source: string): Promise<void> => {
+  const tx = (await getDB()).transaction(['drafts', 'draftFiles'], 'readwrite')
+  const stored = await tx.objectStore('drafts').index('source').getAll(source)
+  for (const draft of stored) {
+    await tx.objectStore('drafts').delete(draft.key)
+    for (const attachment of draft.attachments) {
+      await tx.objectStore('draftFiles').delete(attachment.id)
+    }
+  }
+  await tx.done
 }
 
 /** 本地存储失败不打断对话，只在控制台留痕 */

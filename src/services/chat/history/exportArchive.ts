@@ -1,4 +1,4 @@
-import * as db from '../db.js'
+import * as db from '../storage.js'
 import type { ChatFolder } from '../folderTypes.js'
 import type { Session } from '../types.js'
 import { toArchiveFolders, toFolderSession } from './folderArchive.js'

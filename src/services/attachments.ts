@@ -5,7 +5,7 @@ import { isUploadImageOversized } from '../utils/resizeUploadImage.js'
 import { uploadFile } from './api/client.js'
 import { classifyApiError, getUploadErrorInfo, isRetryableApiError } from './api/errors.js'
 import type { FilePurpose } from './api/types.js'
-import { loadFile } from './chat/db.js'
+import { loadFile } from './chat/storage.js'
 import type { FileAttachment } from './chat/types.js'
 import { ACCEPT_FILE_EXTS } from './uploadExts.js'
 
@@ -212,6 +212,16 @@ export const uploadAttachment = (
 export const cancelUpload = (id: string) => {
   pending.get(id)?.controller.abort()
   setTask(id, null)
+}
+
+/** 恢复草稿附件时沿用已完成的 file_id，刷新后不必重新上传。 */
+export const restoreUploadTask = (id: string, serverId: string) => {
+  setTask(id, { status: 'done', serverId })
+}
+
+/** 恢复草稿附件但暂时无法上传（没有 API Key）时显示可重试的上传失败。 */
+export const markUploadInterrupted = (id: string) => {
+  setTask(id, { status: 'error', error: { key: 'uploadInterrupted' }, retryable: true })
 }
 
 /** 检查旧图片的 file_id。超限返回 null 以触发补传，无法读取原件时保留原 ID。 */

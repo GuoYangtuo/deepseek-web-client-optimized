@@ -24,6 +24,12 @@ declare const styles: {
   readonly "themeOptionSelected": string;
   readonly "description": string;
   readonly "error": string;
+  readonly "account": string;
+  readonly "accountFields": string;
+  readonly "accountActions": string;
+  readonly "accountSignedIn": string;
+  readonly "accountInfo": string;
+  readonly "accountName": string;
   readonly "apiKey": string;
   readonly "apiKeySaved": string;
   readonly "apiKeyInput": string;
@@ -36,6 +42,20 @@ declare const styles: {
   readonly "importConfirmText": string;
   readonly "deleteConfirm": string;
   readonly "deleteActions": string;
+  readonly "dataList": string;
+  readonly "dataHeader": string;
+  readonly "dataHeaderTitle": string;
+  readonly "dataListItems": string;
+  readonly "dataRow": string;
+  readonly "dataRowActive": string;
+  readonly "dataRowMain": string;
+  readonly "dataRowCheck": string;
+  readonly "dataRowText": string;
+  readonly "dataRowName": string;
+  readonly "dataRowDescription": string;
+  readonly "dataRowActions": string;
+  readonly "dataRowStatus": string;
+  readonly "dataAdd": string;
 };
 export = styles;
 

@@ -1,5 +1,5 @@
-import * as db from '../db.js'
-import type { Session } from '../types.js'
+import type { ChatFolder } from '../folderTypes.js'
+import type { Session, StoredFile } from '../types.js'
 import { BackupError, fail } from './errors.js'
 import { fromArchiveFolders } from './folderArchive.js'
 import type { SessionIndexEntry } from './format.js'
@@ -28,6 +28,18 @@ import {
 } from './zipReader.js'
 
 export type ImportProgressCallback = (processed: number, total: number) => void
+
+/** 导入写入目标：离线模式写本机暂存，在线模式分批写入服务器导入暂存。 */
+export type ImportSink = {
+  addSessions: (sessions: Session[]) => Promise<void>
+  saveFiles: (files: StoredFile[]) => Promise<void>
+  saveFolders: (folders: ChatFolder[]) => Promise<void>
+  updateSessionFolders: (mapping: ReadonlyMap<string, string>) => Promise<void>
+  updateFileTypes: (
+    types: ReadonlyMap<string, string>,
+    sessionIds: ReadonlySet<string>
+  ) => Promise<void>
+}
 
 const fileOwner = (path: string) => /^chat_sessions\/([^/]+)_files\//.exec(path)?.[1]
 
@@ -102,6 +114,7 @@ export const checkArchiveFormat = async (file: File): Promise<void> => {
  */
 export const importArchive = async (
   file: File,
+  sink: ImportSink,
   onProgress?: ImportProgressCallback
 ): Promise<void> => {
   if (!(await isZipFile(file))) {
@@ -128,7 +141,7 @@ export const importArchive = async (
       return
     }
     await flushImages()
-    await db.addStagingSessions(sessionBatch)
+    await sink.addSessions(sessionBatch)
     sessionBatch = []
     sessionBatchBytes = 0
     if (imported.size < totalSessions) {
@@ -138,13 +151,13 @@ export const importArchive = async (
 
   const maxImageBatchCount = 16
   const maxImageBatchBytes = 4 * 1024 * 1024
-  let imageBatch: db.StoredFile[] = []
+  let imageBatch: StoredFile[] = []
   let imageBatchBytes = 0
   const flushImages = async () => {
     if (!imageBatch.length) {
       return
     }
-    await db.saveStagingFiles(imageBatch)
+    await sink.saveFiles(imageBatch)
     imageBatch = []
     imageBatchBytes = 0
   }
@@ -196,7 +209,7 @@ export const importArchive = async (
         // 本应用附加的文件夹数据；官方导出的归档没有这个条目。
         const { folders, sessionFolders } = fromArchiveFolders(readFoldersFile(await readJson(entry)))
         folderAssignments = sessionFolders
-        await db.saveStagingFolders(folders)
+        await sink.saveFolders(folders)
       } else if (sessionId !== null && !index) {
         if (sessionBatchBytes + entry.size > maxSessionBatchBytes) {
           await flushSessions()
@@ -263,7 +276,7 @@ export const importArchive = async (
   await flushSessions()
   if (folderAssignments) {
     // 只回填本次导入的会话；归档里可能带有已被删除会话的归属记录。
-    await db.updateStagingSessionFolders(
+    await sink.updateSessionFolders(
       new Map([...folderAssignments].filter(([sessionId]) => imported.has(sessionId)))
     )
   }
@@ -277,7 +290,7 @@ export const importArchive = async (
     }
   }
   if (targetSessions.size > 0) {
-    await db.updateStagingFileTypes(stored, targetSessions)
+    await sink.updateFileTypes(stored, targetSessions)
   }
   if (totalSessions > 0) {
     onProgress?.(imported.size, totalSessions)

@@ -12,14 +12,18 @@ import {
   useUploads,
 } from '../attachments.js'
 import { useSettings } from '../settings.js'
+import { getApiContext } from '../online/auth.js'
+import { createOnlineImporter } from '../online/import.js'
 import { appendBranch, getVisibleMessages, normalizeSession, selectVersion } from './branches.js'
-import * as db from './db.js'
+import * as db from './storage.js'
+import type { ImportSink } from './history/importArchive.js'
 import {
   clearAllDrafts,
   clearDraft,
   clearSentDraft,
   getDraft,
   prepareDraftMessage,
+  resetDrafts,
 } from './drafts.js'
 import { DEFAULT_FOLDER_ID } from './folderTypes.js'
 import { createLatestReminder } from './latestReminder.js'
@@ -352,7 +356,7 @@ const ensureSessionLoaded = (id: string): Promise<void> => {
         return
       }
       if (!stored) {
-        throw new Error(`Session ${id} is missing from local storage`)
+        throw new Error(`Session ${id} is missing from storage`)
       }
       const settled = settleInterrupted(normalizeSession(stored))
       // 读取期间可能已在列表重命名，保留最新元数据，不能让旧读取覆盖它。
@@ -400,21 +404,41 @@ const waitForIdle = (sessionId?: string) =>
  * 替换历史对话：先写入暂存，成功后原子替换旧记录；写入为空即删除全部会话与附件。
  * 期间停止生成并禁止修改会话；失败时清除暂存，保留原有记录。
  */
+const beginHistoryReplace = async () => {
+  for (const controller of Object.values(get().streaming)) {
+    controller.abort()
+  }
+  // 已开始的单条删除先同步到内存，避免本次替换失败后列表残留已被删除的记录。
+  await Promise.all(deletionTasks)
+  historyEpoch += 1
+  initTask = undefined
+  sessionLoads.clear()
+  await waitForIdle()
+}
+
+const resetHistoryState = (summaries: SessionSummary[]) => {
+  sessionAccess.clear()
+  unsavedSessions.clear()
+  pendingFiles.clear()
+  clearAllDrafts()
+  set({
+    ready: true,
+    initError: false,
+    sessions: sortSessions(summaries),
+    sessionCache: {},
+    sessionLoadErrors: {},
+    sessionSaveErrors: {},
+    activeId: null,
+  })
+}
+
 export const replaceHistory = async (write: () => Promise<void>): Promise<number> => {
   if (get().importingHistory) {
     throw new Error('History replacement is already in progress')
   }
   set({ importingHistory: true })
   try {
-    for (const controller of Object.values(get().streaming)) {
-      controller.abort()
-    }
-    // 已开始的单条删除先同步到内存，避免本次替换失败后列表残留已被删除的记录。
-    await Promise.all(deletionTasks)
-    historyEpoch += 1
-    initTask = undefined
-    sessionLoads.clear()
-    await waitForIdle()
+    await beginHistoryReplace()
     await db.clearStaging()
     let summaries: SessionSummary[]
     try {
@@ -424,19 +448,7 @@ export const replaceHistory = async (write: () => Promise<void>): Promise<number
       await db.clearStaging().catch(db.reportStorageError('clear unfinished history replacement'))
       throw error
     }
-    sessionAccess.clear()
-    unsavedSessions.clear()
-    pendingFiles.clear()
-    clearAllDrafts()
-    set({
-      ready: true,
-      initError: false,
-      sessions: sortSessions(summaries),
-      sessionCache: {},
-      sessionLoadErrors: {},
-      sessionSaveErrors: {},
-      activeId: null,
-    })
+    resetHistoryState(summaries)
     return summaries.length
   } finally {
     set({ importingHistory: false })
@@ -449,6 +461,89 @@ export const replaceHistory = async (write: () => Promise<void>): Promise<number
       void initChat()
     }
   }
+}
+
+/** 在线导入历史对话：写入服务器暂存，提交成功后才整体替换该账号的数据。 */
+export const replaceHistoryOnline = async (
+  write: (sink: ImportSink) => Promise<void>
+): Promise<number> => {
+  if (get().importingHistory) {
+    throw new Error('History replacement is already in progress')
+  }
+  set({ importingHistory: true })
+  try {
+    await beginHistoryReplace()
+    const importer = await createOnlineImporter(getApiContext())
+    let summaries: SessionSummary[] = []
+    try {
+      await write(importer.sink)
+      const result = await importer.commit()
+      summaries = result.summaries
+    } catch (error) {
+      await importer.cancel().catch(db.reportStorageError('cancel history import'))
+      throw error
+    }
+    resetHistoryState(summaries)
+    void db.cacheSessionSummaries(summaries)
+    return summaries.length
+  } finally {
+    set({ importingHistory: false })
+    retrySaveSessions()
+    const { activeId, ready } = get()
+    if (activeId !== null) {
+      void ensureSessionLoaded(activeId)
+    } else if (!ready) {
+      void initChat()
+    }
+  }
+}
+
+/** 在线模式的「删除所有对话」：直接清空服务器数据，不使用本地导入暂存。 */
+export const clearOnlineHistory = async (): Promise<void> => {
+  if (get().importingHistory) {
+    throw new Error('History replacement is already in progress')
+  }
+  set({ importingHistory: true })
+  try {
+    await beginHistoryReplace()
+    await db.clearAllData()
+    resetHistoryState([])
+  } finally {
+    set({ importingHistory: false })
+    if (!get().ready) {
+      void initChat()
+    }
+  }
+}
+
+/** 切换离线/在线模式时清空内存状态，避免两个数据源互相覆盖；草稿按数据源保留。 */
+export const resetChatState = () => {
+  for (const controller of Object.values(get().streaming)) {
+    controller.abort()
+  }
+  for (const controller of titleRequests) {
+    controller.abort()
+  }
+  titleRequests.clear()
+  historyEpoch += 1
+  initTask = undefined
+  sessionLoads.clear()
+  sessionAccess.clear()
+  unsavedSessions.clear()
+  pendingFiles.clear()
+  streamFlushes.clear()
+  resetDrafts()
+  set({
+    ready: false,
+    initError: false,
+    importingHistory: false,
+    sessions: [],
+    sessionCache: {},
+    sessionLoadErrors: {},
+    sessionSaveErrors: {},
+    activeId: null,
+    streaming: {},
+  })
 }
 
 export const newChat = () => {
@@ -496,12 +591,23 @@ export const renameSession = (id: string, title: string) => {
     updateSession(id, (session) => ({ ...session, title }))
     persist(id)
   } else {
+    const previous = get().sessions.find((session) => session.id === id)?.title
     set((state) => ({
       sessions: state.sessions.map((session) =>
         session.id === id ? { ...session, title } : session
       ),
     }))
-    void db.renameSession(id, title).catch(db.reportStorageError('rename session'))
+    void db.renameSession(id, title).catch((error: unknown) => {
+      db.reportStorageError('rename session')(error)
+      // 保存失败时恢复列表里的旧标题，避免界面与后端不一致。
+      if (previous !== undefined) {
+        set((state) => ({
+          sessions: state.sessions.map((session) =>
+            session.id === id ? { ...session, title: previous } : session
+          ),
+        }))
+      }
+    })
   }
 }
 

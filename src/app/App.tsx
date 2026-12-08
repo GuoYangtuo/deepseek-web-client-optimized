@@ -5,11 +5,15 @@ import { useIsMobile, useMobileViewport, usePreventPageScroll } from './viewport
 import {
   bindChatPersistence,
   initChat,
+  resetChatState,
   retrySaveSessions,
   selectSession,
   useChatStore,
 } from '../services/chat/store.js'
-import { initFolders } from '../services/chat/folders.js'
+import { initFolders, resetFolders } from '../services/chat/folders.js'
+import { loadDrafts } from '../services/chat/drafts.js'
+import { resetOnlineConnection } from '../services/chat/storage.js'
+import { onOnlineAuthChange, restoreOnlineSession, useOnlineAuth } from '../services/online/auth.js'
 import { SearchPanel } from '../components/search/SearchPanel.js'
 import { closeSearchPanel } from '../components/search/searchPanelState.js'
 import { SessionView } from '../components/session/SessionView.js'
@@ -39,6 +43,7 @@ export const App = () => {
   const siderCollapsed = useSettings((state) => state.siderCollapsed) && !isMobile
   const ready = useChatStore((state) => state.ready)
   const initError = useChatStore((state) => state.initError)
+  const online = useOnlineAuth((state) => state.activeUserId !== null)
   const saveError = useChatStore((state) => Object.values(state.sessionSaveErrors).some(Boolean))
   const importingHistory = useChatStore((state) => state.importingHistory)
   const session = useChatStore((state) =>
@@ -94,8 +99,23 @@ export const App = () => {
   }, [searchShortcut])
 
   useEffect(() => {
+    // 登录、退出或令牌失效时切换数据源：清空内存后按新的存储模式重新读取
+    return onOnlineAuthChange(() => {
+      resetOnlineConnection()
+      resetChatState()
+      resetFolders()
+      void initChat()
+      void initFolders()
+      void loadDrafts()
+    })
+  }, [])
+
+  useEffect(() => {
+    // 先按已保存的登录状态读取数据；令牌校验在后台进行，失效时切回离线模式
     void initChat()
     void initFolders()
+    void loadDrafts()
+    void restoreOnlineSession()
     // 首次打开先在设置里输入 API Key
     ensureApiKey()
   }, [])
@@ -107,7 +127,7 @@ export const App = () => {
         <main className={styles.main}>
           {saveError ? (
             <div className={styles.saveError} role="alert">
-              <span>{t('sessionSaveFailed')}</span>
+              <span>{t(online ? 'sessionSaveFailedOnline' : 'sessionSaveFailed')}</span>
               <Button
                 variant="outlined"
                 size="s"

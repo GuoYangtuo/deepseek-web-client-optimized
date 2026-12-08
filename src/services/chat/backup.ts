@@ -1,11 +1,21 @@
 import { formatDate } from '../../utils/format.js'
-import * as db from './db.js'
+import { isOnlineMode } from '../online/auth.js'
+import * as db from './storage.js'
 import { reloadFolders, useFolderStore } from './folders.js'
-import type { ImportProgressCallback } from './history/importArchive.js'
-import { replaceHistory, useChatStore } from './store.js'
+import type { ImportProgressCallback, ImportSink } from './history/importArchive.js'
+import { clearOnlineHistory, replaceHistory, replaceHistoryOnline, useChatStore } from './store.js'
 import type { Session } from './types.js'
 
 export { BackupError } from './history/errors.js'
+
+/** 离线导入写入本地暂存；在线导入由 replaceHistoryOnline 提供服务器端暂存。 */
+const localImportSink: ImportSink = {
+  addSessions: db.addStagingSessions,
+  saveFiles: db.saveStagingFiles,
+  saveFolders: db.saveStagingFolders,
+  updateSessionFolders: db.updateStagingSessionFolders,
+  updateFileTypes: db.updateStagingFileTypes,
+}
 
 // 导入、导出与全部删除串行处理，避免读取归档时数据被清空或两个替换事务交错。
 let backupQueue: Promise<unknown> = Promise.resolve()
@@ -50,14 +60,21 @@ export const importHistory = (file: File, onProgress?: ImportProgressCallback): 
   enqueueBackup(async () => {
     const { checkArchiveFormat, importArchive } = await import('./history/importArchive.js')
     await checkArchiveFormat(file)
-    const count = await replaceHistory(() => importArchive(file, onProgress))
+    const count = isOnlineMode()
+      ? await replaceHistoryOnline((sink) => importArchive(file, sink, onProgress))
+      : await replaceHistory(() => importArchive(file, localImportSink, onProgress))
     await reloadFolders()
     return count
   })
 
-/** 确认删除后调用：以空历史原子替换全部本地会话与附件，保留 API Key 和其他设置。 */
+/** 确认删除后调用：在线模式清空服务器数据，离线模式原子替换全部本地会话与附件；保留 API Key 和其他设置。 */
 export const clearHistory = (): Promise<void> =>
   enqueueBackup(async () => {
+    if (isOnlineMode()) {
+      await clearOnlineHistory()
+      await reloadFolders()
+      return
+    }
     await replaceHistory(async () => {})
     await reloadFolders()
   })

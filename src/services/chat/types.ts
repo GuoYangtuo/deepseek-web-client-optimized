@@ -127,6 +127,18 @@ export type SessionSummary = Pick<
   'id' | 'title' | 'createdAt' | 'updatedAt' | 'folderId'
 >
 
+/** 会话搜索结果；snippet 为命中消息的上下文摘要，命中标题时为 null。 */
+export type SessionSearchMatch = {
+  id: string
+  snippet: string | null
+}
+
+/** 附件原件；离线 IndexedDB 存储与在线导入共用。 */
+export type StoredFile = {
+  id: string
+  blob: Blob
+}
+
 /** 会话所在文件夹，旧记录没有记录归属时归入默认文件夹。 */
 export const sessionFolderId = (session: SessionSummary): string =>
   session.folderId || DEFAULT_FOLDER_ID

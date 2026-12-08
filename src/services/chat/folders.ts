@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { createId } from '../../utils/id.js'
-import * as db from './db.js'
+import * as db from './storage.js'
 import { DEFAULT_FOLDER_ID, createDefaultFolder, type ChatFolder } from './folderTypes.js'
 import { setSessionsFolder, useChatStore } from './store.js'
 import { sessionFolderId, type SessionSummary } from './types.js'
@@ -112,16 +112,29 @@ export const flattenFolderTree = (nodes: FolderNode[], depth = 0): FlatFolder[] 
 export const resolveSessionFolderId = (session: SessionSummary, folders: ChatFolder[]) =>
   findFolder(folders, sessionFolderId(session)) ? sessionFolderId(session) : DEFAULT_FOLDER_ID
 
+/** 切换数据源时递增，丢弃仍在进行的旧读取结果。 */
+let epoch = 0
+
 const load = async (): Promise<void> => {
+  const current = epoch
   try {
     let folders = await db.loadFolders()
+    if (current !== epoch) {
+      return
+    }
     if (!folders.some((folder) => folder.id === DEFAULT_FOLDER_ID)) {
       const folder = createDefaultFolder()
       await db.saveFolder(folder)
+      if (current !== epoch) {
+        return
+      }
       folders = [...folders, folder]
     }
     set({ folders: sortFolders(folders), ready: true })
   } catch (error) {
+    if (current !== epoch) {
+      return
+    }
     db.reportStorageError('read folders')(error)
     // 读取失败时保证默认文件夹可用，历史对话仍能按默认分组显示。
     set({ folders: [createDefaultFolder()], ready: true })
@@ -142,6 +155,13 @@ export const initFolders = (): Promise<void> => {
 
 /** 历史导入替换数据后重新读取文件夹树。 */
 export const reloadFolders = (): Promise<void> => load()
+
+/** 切换离线/在线模式时清空文件夹树，等待下一次 initFolders 重新读取。 */
+export const resetFolders = () => {
+  epoch += 1
+  initTask = undefined
+  set({ folders: [], ready: false })
+}
 
 /** 新建文件夹；返回新 ID 供界面立即进入重命名。 */
 export const createFolder = async (parentId: string | null = null): Promise<string | null> => {
