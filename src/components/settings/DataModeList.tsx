@@ -386,25 +386,25 @@ export const DataModeList = () => {
   return (
     <div className={styles.dataList}>
       <div className={styles.dataHeader}>
-        <div className={styles.dataHeaderTitle}>
+        <div className={styles.dataHeaderText}>
           <div className={styles.label}>{t('dataListTitle')}</div>
-          <button
-            type="button"
-            className={styles.dataAdd}
-            disabled={locked}
-            onClick={() => setAdding((value) => !value)}
-          >
-            {adding ? (
-              t('cancel')
-            ) : (
-              <>
-                <IconPlusOutline16 />
-                {t('dataAddAccount')}
-              </>
-            )}
-          </button>
+          <div className={styles.description}>{t('dataListDescription')}</div>
         </div>
-        <div className={styles.description}>{t('dataListDescription')}</div>
+        <button
+          type="button"
+          className={styles.dataAdd}
+          disabled={locked}
+          onClick={() => setAdding((value) => !value)}
+        >
+          {adding ? (
+            t('cancel')
+          ) : (
+            <>
+              <IconPlusOutline16 />
+              {t('dataAddAccount')}
+            </>
+          )}
+        </button>
       </div>
       <div role="list" className={styles.dataListItems}>
         {row({ kind: 'offline' }, activeUserId === null, t('dataTargetOfflineDescription'))}

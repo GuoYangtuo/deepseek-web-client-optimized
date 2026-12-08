@@ -170,7 +170,7 @@ export const en = {
   historyDeleteFailed: 'Failed to delete chats. Please try again.',
   dataListTitle: 'Data storage',
   dataListDescription:
-    'Chats, folder structure, original chat attachments and chat drafts are stored in this browser or in an account. Click an item to switch.',
+    'Chats, folder structure, original chat attachments and chat drafts.',
   dataTargetOffline: 'Local cache',
   dataTargetOfflineDescription: 'Lost when browser data is cleared or the app is deleted',
   dataTargetAccountDescription: 'Online mode · stored on {server}',

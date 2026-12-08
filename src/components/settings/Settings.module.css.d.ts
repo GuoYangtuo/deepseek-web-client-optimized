@@ -44,7 +44,7 @@ declare const styles: {
   readonly "deleteActions": string;
   readonly "dataList": string;
   readonly "dataHeader": string;
-  readonly "dataHeaderTitle": string;
+  readonly "dataHeaderText": string;
   readonly "dataListItems": string;
   readonly "dataRow": string;
   readonly "dataRowActive": string;

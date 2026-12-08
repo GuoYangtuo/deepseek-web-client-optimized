@@ -161,7 +161,7 @@ export const zh = {
   historyDeleteFailed: '删除失败，请重试',
   dataListTitle: '数据存储位置',
   dataListDescription:
-    '历史对话、文件夹结构、对话附件原件、对话草稿的保存位置：保存在本机浏览器，或保存到某个账号。点击列表中的一项即可切换。',
+    '历史对话、文件夹结构、对话附件原件、对话草稿',
   dataTargetOffline: '本地缓存',
   dataTargetOfflineDescription: '清空浏览器缓存或删除应用后丢失',
   dataTargetAccountDescription: '在线模式 · 数据保存在 {server}',
