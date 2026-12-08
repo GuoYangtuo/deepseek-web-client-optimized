@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文
 
-基于 DeepSeek 官方开源项目 [chat-demo](https://github.com/deepseek-ai/chat-demo) 优化的自部署网页客户端：保留原本纯静态、浏览器直连的离线用法，并加入可选的带后端的在线模式、可切换的数据源、文件夹与历史导入导出、草稿持久化和可配置模型。
+基于 DeepSeek 官方开源项目 [chat-demo](https://github.com/deepseek-ai/chat-demo) 优化的自部署网页客户端，专为话题讨论与研究场景打造：保留原本纯静态、浏览器直连的离线用法，并加入可选的带后端的在线模式、可切换的数据源、文件夹与历史导入导出、草稿持久化和可配置模型。
 
 - **在线站点**：<https://guoyangtuo.github.io/deepseek-web-client-optimized/>（`main` 推送后由 [GitHub Actions](.github/workflows/pages.yml) 自动构建部署）
 - **后端（可选）**：[`server/`](server/README.md)，不部署时仍是纯静态站点

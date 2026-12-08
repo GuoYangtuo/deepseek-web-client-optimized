@@ -2,7 +2,7 @@
 
 English | [简体中文](README.zh-CN.md)
 
-An optimized, self-hostable version of DeepSeek's open-source [chat-demo](https://github.com/deepseek-ai/chat-demo). It keeps the original static, browser-only experience and adds an optional multi-user backend with online mode, switchable data sources, folder-aware history import/export, persisted drafts, and a configurable model.
+An optimized, self-hostable version of DeepSeek's open-source [chat-demo](https://github.com/deepseek-ai/chat-demo), tuned for topic-driven discussions and research. It keeps the original static, browser-only experience and adds an optional multi-user backend with online mode, switchable data sources, folder-aware history import/export, persisted drafts, and a configurable model.
 
 - **Live site**: <https://guoyangtuo.github.io/deepseek-web-client-optimized/> (built and deployed from `main` by [GitHub Actions](.github/workflows/pages.yml))
 - **Backend (optional)**: [`server/`](server/README.md) — without it the app is still a pure static site

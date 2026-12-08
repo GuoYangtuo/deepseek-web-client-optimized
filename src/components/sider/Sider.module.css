@@ -73,6 +73,33 @@
   min-height: 0;
 }
 
+.footer {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 4px 2px 6px;
+}
+
+.footerLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  color: var(--dsw-alias-label-tertiary);
+  transition:
+    color var(--ds-transition-duration) var(--ds-ease-in-out),
+    background-color var(--ds-transition-duration) var(--ds-ease-in-out);
+
+  @media (hover: hover) {
+    &:hover {
+      color: var(--dsw-alias-label-primary);
+      background-color: var(--dsw-specific-sidebar-nav-item-hover);
+    }
+  }
+}
+
 .list {
   flex: 1;
   min-height: 0;
@@ -139,6 +166,20 @@
   }
 
   .top button svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .footer {
+    padding: 4px 0 2px;
+  }
+
+  .footerLink {
+    width: 40px;
+    height: 40px;
+  }
+
+  .footerLink svg {
     width: 20px;
     height: 20px;
   }
