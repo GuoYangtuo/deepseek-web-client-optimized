@@ -1,13 +1,20 @@
 import { create } from 'zustand'
 import type { TtsVoice } from './api/speech.js'
 import { normalizeLocation, type UserLocation } from './location.js'
+import {
+  DEFAULT_SEARCH_SHORTCUT,
+  DEFAULT_VOICE_SHORTCUT,
+  parseShortcut,
+  serializeShortcut,
+  type Shortcut,
+} from './shortcuts.js'
 
 export type Locale = 'zh-CN' | 'en-US'
 
 /** 主题偏好；默认跟随系统 */
 export type ThemePreference = 'light' | 'dark' | 'system'
 
-/** 本机设置，存 localStorage：API Key、语言、主题、位置、朗读音色、深度思考与智能搜索开关、侧边栏收起状态 */
+/** 本机设置，存 localStorage：API Key、语言、主题、位置、朗读音色、深度思考与智能搜索开关、侧边栏收起状态、快捷键 */
 type Settings = {
   apiKey: string | null
   locale: Locale
@@ -17,6 +24,10 @@ type Settings = {
   thinking: boolean
   search: boolean
   siderCollapsed: boolean
+  /** 展开状态侧边栏宽度（px），拖动右边框调整 */
+  siderWidth: number
+  searchShortcut: Shortcut
+  voiceShortcut: Shortcut
 }
 
 const KEYS = {
@@ -28,6 +39,9 @@ const KEYS = {
   thinking: 'chat-demo:thinking',
   search: 'chat-demo:search',
   siderCollapsed: 'chat-demo:sider-collapsed',
+  siderWidth: 'chat-demo:sider-width',
+  searchShortcut: 'chat-demo:search-shortcut',
+  voiceShortcut: 'chat-demo:voice-shortcut',
 } as const
 
 const read = (key: string) => {
@@ -87,6 +101,17 @@ const initialThemePreference = (): ThemePreference => {
 /** 未保存过时使用服务端默认音色 stella（海星） */
 const initialTtsVoice = (): TtsVoice => (read(KEYS.ttsVoice) === 'tide' ? 'tide' : 'stella')
 
+export const SIDER_MIN_WIDTH = 200
+export const SIDER_MAX_WIDTH = 560
+const DEFAULT_SIDER_WIDTH = 261
+
+const initialSiderWidth = () => {
+  const value = Number(read(KEYS.siderWidth))
+  return Number.isFinite(value) && value >= SIDER_MIN_WIDTH && value <= SIDER_MAX_WIDTH
+    ? value
+    : DEFAULT_SIDER_WIDTH
+}
+
 export const useSettings = create<Settings>(() => ({
   apiKey: read(KEYS.apiKey),
   locale: initialLocale(),
@@ -96,6 +121,9 @@ export const useSettings = create<Settings>(() => ({
   thinking: read(KEYS.thinking) === 'true',
   search: read(KEYS.search) === 'true',
   siderCollapsed: read(KEYS.siderCollapsed) === 'true',
+  siderWidth: initialSiderWidth(),
+  searchShortcut: parseShortcut(read(KEYS.searchShortcut), DEFAULT_SEARCH_SHORTCUT),
+  voiceShortcut: parseShortcut(read(KEYS.voiceShortcut), DEFAULT_VOICE_SHORTCUT),
 }))
 
 export const setLocale = (locale: Locale) => {
@@ -137,4 +165,19 @@ export const setSearch = (search: boolean) => {
 export const setSiderCollapsed = (siderCollapsed: boolean) => {
   write(KEYS.siderCollapsed, String(siderCollapsed))
   useSettings.setState({ siderCollapsed })
+}
+
+export const setSiderWidth = (siderWidth: number) => {
+  write(KEYS.siderWidth, String(siderWidth))
+  useSettings.setState({ siderWidth })
+}
+
+export const setSearchShortcut = (searchShortcut: Shortcut) => {
+  write(KEYS.searchShortcut, serializeShortcut(searchShortcut))
+  useSettings.setState({ searchShortcut })
+}
+
+export const setVoiceShortcut = (voiceShortcut: Shortcut) => {
+  write(KEYS.voiceShortcut, serializeShortcut(voiceShortcut))
+  useSettings.setState({ voiceShortcut })
 }

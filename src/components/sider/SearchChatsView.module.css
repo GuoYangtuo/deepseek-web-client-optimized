@@ -1,26 +1,42 @@
-.container {
-  position: absolute;
+﻿.overlay {
+  --overlay-opacity: 0.36;
+  position: fixed;
   inset: 0;
-  display: flex;
-  justify-content: center;
-  overflow: hidden;
-}
-
-.inner {
+  z-index: 950;
   display: flex;
   flex-direction: column;
-  width: 100%;
-  max-width: var(--message-list-max-width);
-  min-height: 0;
-  padding: 0 32px;
+  align-items: center;
+  justify-content: flex-start;
+  padding: clamp(64px, 12vh, 140px) 16px 0;
+  background-color: rgba(0, 0, 0, var(--overlay-opacity));
+
+  [data-ds-dark-theme] & {
+    --overlay-opacity: 0.6;
+  }
 }
 
-.searchBar {
+.panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  box-sizing: border-box;
+  width: min(720px, 100%);
+  min-height: 0;
+}
+
+.searchCard {
   display: flex;
   align-items: center;
   flex-shrink: 0;
   gap: 12px;
-  padding: 28px 0 16px;
+  box-sizing: border-box;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background-color: var(--dsw-alias-bg-layer-2);
+  box-shadow:
+    0 0 1px rgba(0, 0, 0, 0.2),
+    0 12px 32px rgba(0, 0, 0, 0.1);
 }
 
 .searchIcon {
@@ -37,8 +53,8 @@
   background: none;
   color: var(--dsw-alias-label-primary);
   font: inherit;
-  font-size: 20px;
-  line-height: 28px;
+  font-size: 18px;
+  line-height: 26px;
   outline: none;
 
   &::placeholder {
@@ -46,39 +62,84 @@
   }
 }
 
-.results {
+.resultsWrap {
+  position: relative;
   flex: 1;
   min-height: 0;
-  margin: 0 -12px;
-  padding: 0 12px 40px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-color: var(--scroll-color) transparent;
 }
 
-.result {
+.results {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
+  box-sizing: border-box;
+  height: 100%;
+  margin: 0 -4px;
+  padding: 4px 4px 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.scrollbar {
+  position: absolute;
+  top: 4px;
+  right: -10px;
+  bottom: 24px;
+  width: 6px;
+  pointer-events: none;
+}
+
+.scrollThumb {
+  position: absolute;
+  left: 0;
+  width: 6px;
+  border-radius: 3px;
+  background-color: rgba(128, 128, 128, 0.5);
+  pointer-events: auto;
+  cursor: grab;
+
+  &:hover {
+    background-color: rgba(128, 128, 128, 0.7);
+  }
+
+  &:active {
+    cursor: grabbing;
+  }
+}
+
+.resultCard {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 8px;
   box-sizing: border-box;
   width: 100%;
-  padding: 12px;
+  padding: 14px 16px;
   border: none;
-  border-radius: 12px;
-  background: none;
+  border-radius: 16px;
+  background-color: var(--dsw-alias-bg-layer-2);
   color: var(--dsw-alias-label-primary);
   font: inherit;
   text-align: left;
   cursor: pointer;
+  box-shadow:
+    0 0 1px rgba(0, 0, 0, 0.16),
+    0 2px 8px rgba(0, 0, 0, 0.04);
   content-visibility: auto;
-  contain-intrinsic-size: auto 76px;
+  contain-intrinsic-size: auto 84px;
 
   &:hover {
-    background-color: var(--dsw-alias-interactive-bg-hover);
+    background-color: var(--dsw-alias-bg-layer-3);
   }
 }
 
-.resultActive {
+.resultCardActive {
   background-color: var(--dsw-specific-sidebar-nav-item-active-accent);
   color: var(--dsw-alias-brand-primary-invert);
 
@@ -125,12 +186,12 @@
   word-break: break-word;
 }
 
-.resultActive .time {
+.resultCardActive .time {
   color: inherit;
   opacity: 0.75;
 }
 
-.resultActive .snippet {
+.resultCardActive .snippet {
   color: inherit;
   opacity: 0.85;
 }
@@ -141,30 +202,41 @@
   font-weight: 600;
 }
 
-.resultActive .mark {
+.resultCardActive .mark {
   color: inherit;
 }
 
 .hint {
-  padding: 48px 12px;
+  padding: 28px 16px;
+  border-radius: 16px;
+  background-color: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-tertiary);
   font-size: 14px;
   line-height: 22px;
-  color: var(--dsw-alias-label-tertiary);
   text-align: center;
+  box-shadow:
+    0 0 1px rgba(0, 0, 0, 0.16),
+    0 2px 8px rgba(0, 0, 0, 0.04);
 }
 
 @media not all and (min-width: 768px) {
-  .inner {
-    padding: 0 16px;
+  .overlay {
+    padding: 16px 16px 0;
   }
 
-  .searchBar {
-    padding: 14px 0 10px;
+  .searchCard {
+    padding: 12px 14px;
+    border-radius: 14px;
   }
 
   .input {
-    font-size: 18px;
-    line-height: 26px;
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  .resultCard {
+    padding: 12px 14px;
+    border-radius: 14px;
   }
 
   .snippet {

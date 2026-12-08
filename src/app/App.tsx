@@ -26,7 +26,9 @@ import { CollapsedSider } from '../components/sider/CollapsedSider.js'
 import { closeMobileSider } from '../components/sider/mobileSiderState.js'
 import { MobileSider, Sider } from '../components/sider/Sider.js'
 import { SearchChatsView } from '../components/sider/SearchChatsView.js'
-import { closeSearch, useSearchDialog } from '../components/sider/searchDialogState.js'
+import { closeSearch, openSearch, useSearchDialog } from '../components/sider/searchDialogState.js'
+import { useSettingsDialog } from '../components/settings/settingsDialogState.js'
+import { matchesShortcut } from '../services/shortcuts.js'
 import styles from './App.module.css'
 
 export const App = () => {
@@ -53,6 +55,7 @@ export const App = () => {
   )
   const activeId = useChatStore((state) => state.activeId)
   const searchOpen = useSearchDialog((state) => state.open)
+  const searchShortcut = useSettings((state) => state.searchShortcut)
 
   usePreventPageScroll(isMobile)
 
@@ -75,6 +78,20 @@ export const App = () => {
   useEffect(() => {
     closeSearch()
   }, [activeId])
+
+  // 可配置的搜索快捷键；设置弹窗打开时不抢占
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!matchesShortcut(event, searchShortcut) || useSettingsDialog.getState().open) {
+        return
+      }
+      event.preventDefault()
+      closeMobileSider()
+      openSearch()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [searchShortcut])
 
   useEffect(() => {
     void initChat()
@@ -102,10 +119,8 @@ export const App = () => {
             </div>
           ) : null}
           <div className={styles.content}>
-            {siderCollapsed && !searchOpen ? <CollapsedSider /> : null}
-            {searchOpen ? (
-              <SearchChatsView />
-            ) : !ready || (activeId !== null && !session) ? (
+            {siderCollapsed ? <CollapsedSider /> : null}
+            {!ready || (activeId !== null && !session) ? (
               <div className={styles.loadingView}>
                 {isMobile ? <MobileHeader /> : null}
                 <div className={styles.loadingState} role="status" aria-live="polite">
@@ -145,6 +160,7 @@ export const App = () => {
         <SearchPanel />
       </div>
       <SettingsDialog />
+      {searchOpen ? <SearchChatsView /> : null}
       <Toast />
     </>
   )

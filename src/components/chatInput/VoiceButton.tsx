@@ -15,6 +15,7 @@ export const VoiceButton = ({
   status,
   disabled = false,
   seconds,
+  shortcut,
   onClick,
 }: {
   status: VoiceInputStatus
@@ -22,18 +23,21 @@ export const VoiceButton = ({
   disabled?: boolean
   /** 本次录音已录秒数，录音中显示在按钮左侧 */
   seconds: number
+  /** 全局快捷键提示，附在 tooltip 末尾 */
+  shortcut?: string
   onClick: () => void
 }) => {
   const t = useTranslate()
   const recording = status === 'recording'
 
-  const label = disabled
+  const base = disabled
     ? t('voiceInputRequiresHttps')
     : recording
       ? t('voiceInputStop')
       : status === 'transcribing'
         ? t('voiceInputCancel')
         : t('voiceInput')
+  const label = shortcut ? `${base} (${shortcut})` : base
 
   return (
     <>

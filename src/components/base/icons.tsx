@@ -564,3 +564,18 @@ export const IconPlusOutline16 = () => (
     />
   </svg>
 )
+
+/** 新建文件夹：文件夹轮廓内带加号 */
+export const IconFolderAddOutline16 = () => (
+  <svg width={18} height={18} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path
+      d="M2 4.5C2 3.67 2.67 3 3.5 3h2.38c.4 0 .78.16 1.06.44l1.12 1.12c.28.28.66.44 1.06.44H12.5c.83 0 1.5.67 1.5 1.5v5.5c0 .83-.67 1.5-1.5 1.5h-9c-.83 0-1.5-.67-1.5-1.5V4.5Z"
+      stroke="currentColor"
+      strokeWidth="1.3"
+    />
+    <path
+      d="M7.25 6.1H8.75V8.1H10.75V9.6H8.75V11.6H7.25V9.6H5.25V8.1H7.25V6.1Z"
+      fill="currentColor"
+    />
+  </svg>
+)

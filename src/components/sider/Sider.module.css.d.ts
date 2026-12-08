@@ -1,5 +1,7 @@
 declare const styles: {
   readonly "sider": string;
+  readonly "resizer": string;
+  readonly "resizing": string;
   readonly "top": string;
   readonly "topEnd": string;
   readonly "listWrap": string;

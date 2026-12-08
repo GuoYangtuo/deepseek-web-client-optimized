@@ -1,6 +1,7 @@
 import { IconPanelLeftOutline16, IconSearchOutline16, NewChatIcon } from '../base/icons.js'
 import { useTranslate } from '../../i18n/index.js'
-import { setSiderCollapsed } from '../../services/settings.js'
+import { setSiderCollapsed, useSettings } from '../../services/settings.js'
+import { formatShortcut } from '../../services/shortcuts.js'
 import { newChat } from '../../services/chat/store.js'
 import { IconButton } from '../base/IconButton.js'
 import { closeSearch, openSearch, useSearchDialog } from './searchDialogState.js'
@@ -10,6 +11,7 @@ import styles from './Sider.module.css'
 export const CollapsedSider = () => {
   const t = useTranslate()
   const searchOpen = useSearchDialog((state) => state.open)
+  const searchShortcut = useSettings((state) => state.searchShortcut)
   return (
     <div className={styles.collapsed}>
       <div className={styles.collapsedGroup}>
@@ -23,19 +25,19 @@ export const CollapsedSider = () => {
         <IconButton
           size="m"
           tone="primary"
+          icon={<IconSearchOutline16 />}
+          tooltip={`${t('searchChats')} (${formatShortcut(searchShortcut)})`}
+          onClick={() => (searchOpen ? closeSearch() : openSearch())}
+        />
+        <IconButton
+          size="m"
+          tone="primary"
           icon={<NewChatIcon />}
           tooltip={t('newChat')}
           onClick={() => {
             closeSearch()
             newChat()
           }}
-        />
-        <IconButton
-          size="m"
-          tone="primary"
-          icon={<IconSearchOutline16 />}
-          tooltip={t('searchChats')}
-          onClick={() => (searchOpen ? closeSearch() : openSearch())}
         />
       </div>
     </div>

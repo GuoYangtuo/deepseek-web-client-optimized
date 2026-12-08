@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   IconDarkOutline16,
   IconDataOutline16,
@@ -23,11 +23,19 @@ import {
   isChineseBrowser,
   setLocale,
   setLocation,
+  setSearchShortcut,
   setThemePreference,
   setTtsVoice,
+  setVoiceShortcut,
   useSettings,
   type ThemePreference,
 } from '../../services/settings.js'
+import {
+  formatShortcut,
+  sameShortcut,
+  shortcutFromEvent,
+  type Shortcut,
+} from '../../services/shortcuts.js'
 import { useTranslate, type TranslationKey, type TranslationMessage } from '../../i18n/index.js'
 import { Button } from '../base/Button.js'
 import { Modal } from '../base/Modal.js'
@@ -104,6 +112,7 @@ const SettingsContent = ({
             <>
               <ThemeSetting />
               <LocaleSetting />
+              <ShortcutSettings />
               <TtsVoiceSetting />
               <LocationSetting />
             </>
@@ -292,6 +301,105 @@ const LocaleSetting = () => {
           ]}
           onChange={setLocale}
         />
+      }
+    />
+  )
+}
+
+const ShortcutSettings = () => {
+  const t = useTranslate()
+  const searchShortcut = useSettings((state) => state.searchShortcut)
+  const voiceShortcut = useSettings((state) => state.voiceShortcut)
+  return (
+    <>
+      <ShortcutSetting
+        label={t('settingsSearchShortcut')}
+        description={t('settingsShortcutDescription')}
+        value={searchShortcut}
+        other={voiceShortcut}
+        onChange={setSearchShortcut}
+      />
+      <ShortcutSetting
+        label={t('settingsVoiceShortcut')}
+        description={t('settingsShortcutDescription')}
+        value={voiceShortcut}
+        other={searchShortcut}
+        onChange={setVoiceShortcut}
+      />
+    </>
+  )
+}
+
+/** 点击后监听下一次按键组合，Esc 取消；组合需包含 Ctrl/⌘ 或 Alt，且不能与另一个快捷键重复。 */
+const ShortcutSetting = ({
+  label,
+  description,
+  value,
+  other,
+  onChange,
+}: {
+  label: string
+  description: string
+  value: Shortcut
+  other: Shortcut
+  onChange: (shortcut: Shortcut) => void
+}) => {
+  const t = useTranslate()
+  const [listening, setListening] = useState(false)
+  const buttonRef = useRef<HTMLSpanElement>(null)
+
+  useEffect(() => {
+    if (!listening) {
+      return
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      event.preventDefault()
+      event.stopPropagation()
+      if (event.key === 'Escape') {
+        setListening(false)
+        return
+      }
+      const shortcut = shortcutFromEvent(event)
+      if (!shortcut) {
+        return
+      }
+      if (sameShortcut(shortcut, other)) {
+        showToast({ key: 'shortcutConflict', type: 'error' })
+        return
+      }
+      onChange(shortcut)
+      setListening(false)
+    }
+    const onPointerDown = (event: PointerEvent) => {
+      if (!buttonRef.current?.contains(event.target as Node)) {
+        setListening(false)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    window.addEventListener('pointerdown', onPointerDown, true)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true)
+      window.removeEventListener('pointerdown', onPointerDown, true)
+    }
+  }, [listening, other, onChange])
+
+  return (
+    <SettingCell
+      label={label}
+      description={description}
+      status={null}
+      action={
+        <span ref={buttonRef}>
+          <Button
+            variant="outlined"
+            size="m"
+            className={styles.cellButton}
+            aria-pressed={listening}
+            onClick={() => setListening(true)}
+          >
+            {listening ? t('shortcutRecording') : formatShortcut(value)}
+          </Button>
+        </span>
       }
     />
   )

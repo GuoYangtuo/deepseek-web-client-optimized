@@ -1,14 +1,21 @@
 import clsx from 'clsx'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { useTranslate } from '../../i18n/index.js'
 import {
+  IconFolderAddOutline16,
   IconPanelLeftOutline16,
-  IconPlusOutline16,
   IconSearchOutline16,
   IconSettingsOutline16,
   NewChatIcon,
 } from '../base/icons.js'
-import { setSiderCollapsed } from '../../services/settings.js'
+import {
+  SIDER_MAX_WIDTH,
+  SIDER_MIN_WIDTH,
+  setSiderCollapsed,
+  setSiderWidth,
+  useSettings,
+} from '../../services/settings.js'
+import { formatShortcut } from '../../services/shortcuts.js'
 import {
   buildFolderTree,
   createFolder,
@@ -38,11 +45,21 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
   const folders = useFolderStore((state) => state.folders)
   const [deleting, setDeleting] = useState<SessionSummary | null>(null)
   const [deletingFolder, setDeletingFolder] = useState<ChatFolder | null>(null)
+  const [clearingFolder, setClearingFolder] = useState<{
+    folder: ChatFolder
+    count: number
+  } | null>(null)
   const [deletePending, setDeletePending] = useState(false)
   const [folderDeletePending, setFolderDeletePending] = useState(false)
+  const [clearPending, setClearPending] = useState(false)
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [moving, setMoving] = useState<SessionSummary | null>(null)
   const searchOpen = useSearchDialog((state) => state.open)
+  const searchShortcut = useSettings((state) => state.searchShortcut)
+  const savedWidth = useSettings((state) => state.siderWidth)
+  const [width, setWidth] = useState(savedWidth)
+  const [resizing, setResizing] = useState(false)
+  const widthRef = useRef(width)
 
   const tree = useMemo(
     () => buildFolderTree(folders.length > 0 ? folders : [createDefaultFolder()]),
@@ -63,8 +80,46 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
     return map
   }, [folders, sessions])
 
+  /** 拖动右侧边缘调整宽度，松开后保存；移动端抽屉固定宽度不参与拖动。 */
+  const startResize = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (mobile) {
+      return
+    }
+    event.preventDefault()
+    setResizing(true)
+    const startX = event.clientX
+    const startWidth = widthRef.current
+    const maxWidth = Math.max(
+      SIDER_MIN_WIDTH,
+      Math.min(SIDER_MAX_WIDTH, window.innerWidth - 320)
+    )
+    document.body.style.cursor = 'col-resize'
+    document.body.style.userSelect = 'none'
+    const onMove = (moveEvent: PointerEvent) => {
+      const next = Math.min(
+        Math.max(startWidth + moveEvent.clientX - startX, SIDER_MIN_WIDTH),
+        maxWidth
+      )
+      widthRef.current = next
+      setWidth(next)
+    }
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      document.body.style.cursor = ''
+      document.body.style.userSelect = ''
+      setResizing(false)
+      setSiderWidth(widthRef.current)
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+  }
+
   return (
-    <div className={clsx(styles.sider, mobile && styles.mobile)}>
+    <div
+      className={clsx(styles.sider, mobile && styles.mobile)}
+      style={mobile ? undefined : { width }}
+    >
       <div className={styles.top}>
         <IconButton
           size="m"
@@ -75,18 +130,14 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
         />
         <IconButton
           size="m"
-          icon={<NewChatIcon />}
-          tooltip={t('newChat')}
+          icon={<IconSettingsOutline16 />}
+          tooltip={t('settings')}
           tooltipPlacement="bottom"
-          onClick={() => {
-            closeSearch()
-            newChat()
-            closeMobileSider()
-          }}
+          onClick={() => openSettings('general')}
         />
         <IconButton
           size="m"
-          icon={<IconPlusOutline16 />}
+          icon={<IconFolderAddOutline16 />}
           tooltip={t('newFolder')}
           tooltipPlacement="bottom"
           onClick={() => {
@@ -103,7 +154,7 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
           className={styles.topEnd}
           size="m"
           icon={<IconSearchOutline16 />}
-          tooltip={t('searchChats')}
+          tooltip={`${t('searchChats')} (${formatShortcut(searchShortcut)})`}
           tooltipPlacement="bottom"
           onClick={() => {
             if (searchOpen) {
@@ -116,10 +167,14 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
         />
         <IconButton
           size="m"
-          icon={<IconSettingsOutline16 />}
-          tooltip={t('settings')}
+          icon={<NewChatIcon />}
+          tooltip={t('newChat')}
           tooltipPlacement="bottom"
-          onClick={() => openSettings('general')}
+          onClick={() => {
+            closeSearch()
+            newChat()
+            closeMobileSider()
+          }}
         />
       </div>
       <div className={styles.listWrap}>
@@ -137,10 +192,25 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
               onDeleteSession={setDeleting}
               onMoveSession={setMoving}
               onDeleteFolder={setDeletingFolder}
+              onClearFolder={(folder) =>
+                setClearingFolder({
+                  folder,
+                  count: (sessionsByFolder.get(folder.id) ?? []).length,
+                })
+              }
             />
           ))}
         </div>
       </div>
+      {mobile ? null : (
+        <div
+          className={clsx(styles.resizer, resizing && styles.resizing)}
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={t('resizeSiderbar')}
+          onPointerDown={startResize}
+        />
+      )}
       {deleting ? (
         <Modal
           title={t('deleteSessionModalContentTitle')}
@@ -217,6 +287,59 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
           }
         >
           {t('deleteFolderModalDescription')}
+        </Modal>
+      ) : null}
+      {clearingFolder ? (
+        <Modal
+          title={t('clearFolderModalTitle')}
+          onClose={() => {
+            if (!clearPending) {
+              setClearingFolder(null)
+            }
+          }}
+          footer={
+            <>
+              <Button
+                variant="outlined"
+                disabled={clearPending}
+                onClick={() => setClearingFolder(null)}
+              >
+                {t('cancel')}
+              </Button>
+              <Button
+                variant="danger"
+                disabled={clearPending}
+                onClick={async () => {
+                  const ids = (sessionsByFolder.get(clearingFolder.folder.id) ?? []).map(
+                    (session) => session.id
+                  )
+                  setClearPending(true)
+                  try {
+                    const results = await Promise.all(ids.map((id) => removeSession(id)))
+                    if (results.every(Boolean)) {
+                      showToast(
+                        ids.length === 1
+                          ? { key: 'folderClearedOne' }
+                          : { key: 'folderCleared', params: { count: ids.length } }
+                      )
+                      setClearingFolder(null)
+                    } else {
+                      showToast({ key: 'clearFolderFailed', type: 'error' })
+                    }
+                  } finally {
+                    setClearPending(false)
+                  }
+                }}
+              >
+                {t('clear')}
+              </Button>
+            </>
+          }
+        >
+          {t(
+            clearingFolder.count === 1 ? 'clearFolderDescriptionOne' : 'clearFolderDescription',
+            { count: clearingFolder.count }
+          )}
         </Modal>
       ) : null}
       {moving ? <MoveToFolderDialog session={moving} onClose={() => setMoving(null)} /> : null}

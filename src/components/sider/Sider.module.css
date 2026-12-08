@@ -1,4 +1,5 @@
 .sider {
+  position: relative;
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
@@ -10,14 +11,43 @@
   background-color: var(--dsw-specific-sidebar-fill);
 }
 
+.resizer {
+  position: absolute;
+  top: 0;
+  right: -4px;
+  bottom: 0;
+  z-index: 30;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.resizer::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 2px;
+  border-radius: 1px;
+  background-color: var(--dsw-alias-brand-primary);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.resizer:hover::after,
+.resizing::after {
+  opacity: 0.5;
+}
+
 .top {
   display: flex;
   align-items: center;
   gap: 2px;
   box-sizing: border-box;
-  height: 48px;
-  margin-bottom: 8px;
-  padding: 8px 0;
+  height: 46px;
+  margin-bottom: 4px;
+  padding: 8px 0 0;
   flex-shrink: 0;
 }
 

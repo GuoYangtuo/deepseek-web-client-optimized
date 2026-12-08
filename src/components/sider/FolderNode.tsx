@@ -44,6 +44,8 @@ type FolderNodeViewProps = {
   onDeleteSession: (session: SessionSummary) => void
   onMoveSession: (session: SessionSummary) => void
   onDeleteFolder: (folder: ChatFolder) => void
+  /** 清空默认文件夹中的对话 */
+  onClearFolder: (folder: ChatFolder) => void
 }
 
 export const FolderNodeView = (props: FolderNodeViewProps) => {
@@ -114,7 +116,17 @@ export const FolderNodeView = (props: FolderNodeViewProps) => {
       onSelect: () => props.onStartRename(folder.id),
     },
     ...(isDefault
-      ? []
+      ? sessions.length > 0
+        ? [
+            {
+              key: 'clear',
+              label: t('folderMenuClear'),
+              icon: <IconTrashOutline16 />,
+              danger: true,
+              onSelect: () => props.onClearFolder(folder),
+            },
+          ]
+        : []
       : [
           {
             key: 'delete',

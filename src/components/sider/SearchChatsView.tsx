@@ -1,5 +1,14 @@
 import clsx from 'clsx'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslate } from '../../i18n/index.js'
 import { reportStorageError, searchSessions, type SessionSearchMatch } from '../../services/chat/db.js'
 import { selectSession, useChatStore } from '../../services/chat/store.js'
@@ -65,6 +74,8 @@ export const SearchChatsView = () => {
   const [query, setQuery] = useState('')
   const [matches, setMatches] = useState<SessionSearchMatch[]>([])
   const [searching, setSearching] = useState(false)
+  const [thumb, setThumb] = useState<{ top: number; height: number } | null>(null)
+  const resultsRef = useRef<HTMLDivElement>(null)
   const searchText = query.trim()
 
   const results = useMemo(() => {
@@ -113,6 +124,62 @@ export const SearchChatsView = () => {
     }
   }, [searchText])
 
+  const updateThumb = useCallback(() => {
+    const element = resultsRef.current
+    if (!element) {
+      setThumb(null)
+      return
+    }
+    const { clientHeight, scrollHeight, scrollTop } = element
+    if (scrollHeight <= clientHeight + 1) {
+      setThumb(null)
+      return
+    }
+    const height = Math.max(32, (clientHeight * clientHeight) / scrollHeight)
+    const top = (scrollTop / (scrollHeight - clientHeight)) * (clientHeight - height)
+    setThumb({ top, height })
+  }, [])
+
+  // 结果数量、窗口尺寸变化后重新计算自定义滚动条
+  useEffect(() => {
+    updateThumb()
+  }, [results, searching, searchText, updateThumb])
+
+  useEffect(() => {
+    const element = resultsRef.current
+    if (!element) {
+      return
+    }
+    const observer = new ResizeObserver(updateThumb)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [updateThumb])
+
+  const startThumbDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const element = resultsRef.current
+    if (!element || !thumb) {
+      return
+    }
+    event.preventDefault()
+    const startY = event.clientY
+    const startTop = element.scrollTop
+    const maxScroll = element.scrollHeight - element.clientHeight
+    const trackSpace = element.clientHeight - thumb.height
+    if (trackSpace <= 0) {
+      return
+    }
+    const ratio = maxScroll / trackSpace
+    const onMove = (moveEvent: PointerEvent) => {
+      element.scrollTop = startTop + (moveEvent.clientY - startY) * ratio
+    }
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+  }
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -129,10 +196,17 @@ export const SearchChatsView = () => {
     closeMobileSider()
   }
 
-  return (
-    <div className={styles.container}>
-      <div className={styles.inner}>
-        <div className={styles.searchBar}>
+  return createPortal(
+    <div
+      className={styles.overlay}
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) {
+          closeSearch()
+        }
+      }}
+    >
+      <div className={styles.panel}>
+        <div className={styles.searchCard}>
           <span className={styles.searchIcon}>
             <IconSearchOutline16 />
           </span>
@@ -154,33 +228,43 @@ export const SearchChatsView = () => {
             onClick={closeSearch}
           />
         </div>
-        <div className={styles.results}>
-          {!searchText ? (
-            <div className={styles.hint}>{t('searchChatsHint')}</div>
-          ) : results.length === 0 ? (
-            <div className={styles.hint} role="status">
-              {searching ? t('searchingChats') : t('searchNoResults')}
+        <div className={styles.resultsWrap}>
+          <div ref={resultsRef} className={styles.results} onScroll={updateThumb}>
+            {!searchText ? null : results.length === 0 ? (
+              <div className={styles.hint} role="status">
+                {searching ? t('searchingChats') : t('searchNoResults')}
+              </div>
+            ) : (
+              results.map(({ session, snippet }) => (
+                <button
+                  key={session.id}
+                  type="button"
+                  className={clsx(styles.resultCard, session.id === activeId && styles.resultCardActive)}
+                  onClick={() => open(session)}
+                >
+                  <span className={styles.head}>
+                    <span className={styles.title}>{session.title || t('untitledChat')}</span>
+                    <span className={styles.time}>{formatTime(session.updatedAt, locale)}</span>
+                  </span>
+                  {snippet ? (
+                    <span className={styles.snippet}>{highlight(snippet, searchText)}</span>
+                  ) : null}
+                </button>
+              ))
+            )}
+          </div>
+          {thumb ? (
+            <div className={styles.scrollbar}>
+              <div
+                className={styles.scrollThumb}
+                style={{ height: thumb.height, transform: `translateY(${thumb.top}px)` }}
+                onPointerDown={startThumbDrag}
+              />
             </div>
-          ) : (
-            results.map(({ session, snippet }) => (
-              <button
-                key={session.id}
-                type="button"
-                className={clsx(styles.result, session.id === activeId && styles.resultActive)}
-                onClick={() => open(session)}
-              >
-                <span className={styles.head}>
-                  <span className={styles.title}>{session.title || t('untitledChat')}</span>
-                  <span className={styles.time}>{formatTime(session.updatedAt, locale)}</span>
-                </span>
-                {snippet ? (
-                  <span className={styles.snippet}>{highlight(snippet, searchText)}</span>
-                ) : null}
-              </button>
-            ))
-          )}
+          ) : null}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }
